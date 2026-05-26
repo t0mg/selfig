@@ -27,7 +27,7 @@ const CATEGORY_ORDER = [
 export class Matcher {
   constructor(apiKey) {
     this.genAI = new GoogleGenerativeAI(apiKey);
-    this.model = this.genAI.getGenerativeModel({ model: 'gemini-3.1-flash-lite-preview' });
+    this.model = this.genAI.getGenerativeModel({ model: 'gemini-3.1-flash-lite' });
     this.catalog = null;
     this.hasDescriptions = false;
   }
