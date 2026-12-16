@@ -107,7 +107,6 @@ const shareClose = $('share-close');
 const sharePreviewImg = $('share-preview-img');
 const shareDownloadBtn = $('share-download-btn');
 const shareNativeBtn = $('share-native-btn');
-const rematchBtn = $('rematch-btn');
 const retryBtn = $('retry-btn');
 
 // ── Toast ──
@@ -633,12 +632,8 @@ function cleanPartName(name) {
     .replace(/"/g, '');
 }
 
-// ── Retry & Rematch ──
+// ── Try Another Photo ──
 function initRetry() {
-  rematchBtn.addEventListener('click', () => {
-    startMatching();
-  });
-
   retryBtn.addEventListener('click', () => {
     currentPhoto = null;
     currentDescription = null;
