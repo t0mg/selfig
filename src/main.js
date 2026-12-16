@@ -99,8 +99,6 @@ const resultsSection = $('results-section');
 const resultSourceImg = $('result-source-img');
 const minifigAssembly = $('minifig-assembly');
 const partsGrid = $('parts-grid');
-const partsList = $('parts-list');
-const copyPartsBtn = $('copy-parts-btn');
 const legoLink = $('lego-link');
 const shareBtn = $('share-btn');
 const shareModal = $('share-modal');
@@ -109,7 +107,6 @@ const shareClose = $('share-close');
 const sharePreviewImg = $('share-preview-img');
 const shareDownloadBtn = $('share-download-btn');
 const shareNativeBtn = $('share-native-btn');
-const shareCaptionBtn = $('share-caption-btn');
 const rematchBtn = $('rematch-btn');
 const retryBtn = $('retry-btn');
 
@@ -153,11 +150,11 @@ function updateModeBar() {
 
   modeBar.classList.remove('hidden');
   if (matcher.mode === 'proxy') {
-    modeStatus.textContent = '⚡ Free Hosted AI';
+    modeStatus.textContent = '⚡ Free while I can';
     modeSwitchBtn.textContent = 'Use own API key';
   } else {
     modeStatus.textContent = '🔑 Using your API key';
-    modeSwitchBtn.textContent = PROXY_URL ? 'Switch to free hosted' : 'Change key';
+    modeSwitchBtn.textContent = PROXY_URL ? 'Switch to free mode' : 'Change key';
   }
 }
 
@@ -594,22 +591,7 @@ function displayResults(result, animate = true) {
           }
         }
 
-        // Update Parts List DOM directly
-        const listRow = partsList.querySelector(`div[data-cat="${part.category.key}"]`);
-        if (listRow) {
-          if (part.partId) {
-            listRow.style.display = '';
-            const idLink = listRow.querySelector('.parts-list-id');
-            idLink.textContent = `${part.partId} ↗`;
-            idLink.href = getLegoPartUrl(part.partId);
-            idLink.title = `Open Element #${part.partId} on LEGO Pick a Brick`;
-            listRow.querySelector('.parts-list-name').textContent = cleanPartName(part.partName);
-          } else {
-            listRow.style.display = 'none';
-          }
-        }
-
-        // Keep "Find All Parts" Pick a Brick multi-search URL in sync
+        // Keep "Find the parts on LEGO store" multi-search URL in sync
         legoLink.href = getLegoAllPartsUrl(lastResultParts);
       });
     }
@@ -631,29 +613,6 @@ function displayResults(result, animate = true) {
       }
     });
   }
-
-  // Parts list (each Element ID links directly to LEGO Pick a Brick)
-  partsList.innerHTML = '';
-  parts.forEach(part => {
-    const row = document.createElement('div');
-    row.className = 'parts-list-row';
-    row.dataset.cat = part.category.key;
-    if (!part.partId) {
-      row.style.display = 'none';
-    }
-    row.innerHTML = `
-      <span class="parts-list-cat">${part.category.label}</span>
-      <a
-        class="parts-list-id"
-        href="${part.partId ? getLegoPartUrl(part.partId) : '#'}"
-        target="_blank"
-        rel="noopener"
-        title="${part.partId ? `Open Element #${part.partId} on LEGO Pick a Brick` : ''}"
-      >${part.partId ? `${part.partId} ↗` : ''}</a>
-      <span class="parts-list-name">${part.partId ? cleanPartName(part.partName) : ''}</span>
-    `;
-    partsList.appendChild(row);
-  });
 
   // Direct LEGO Pick a Brick multi-ID link showing all matched parts on one page
   legoLink.href = getLegoAllPartsUrl(parts);
@@ -691,34 +650,6 @@ function initRetry() {
   });
 }
 
-// ── Copy Parts List ──
-function initCopyParts() {
-  copyPartsBtn.addEventListener('click', () => {
-    if (!lastResultParts.length) return;
-
-    const active = lastResultParts.filter(p => p.partId);
-    const lines = active.map(
-      p => `${p.category.label}: ${p.partId} — ${cleanPartName(p.partName)} (${getLegoPartUrl(p.partId)})`,
-    );
-    const text = [
-      ...lines,
-      '',
-      `All parts on LEGO Pick a Brick: ${getLegoAllPartsUrl(active)}`,
-    ].join('\n');
-
-    navigator.clipboard.writeText(text).then(() => {
-      copyPartsBtn.classList.add('copied');
-      copyPartsBtn.querySelector('span').textContent = 'Copied!';
-      setTimeout(() => {
-        copyPartsBtn.classList.remove('copied');
-        copyPartsBtn.querySelector('span').textContent = 'Copy';
-      }, 2000);
-    }).catch(() => {
-      showToast('Failed to copy to clipboard');
-    });
-  });
-}
-
 // ── Share / Download Instagram Card ──
 let activeShareCard = null;
 
@@ -737,7 +668,7 @@ function initShareCard() {
     const labelEl = shareBtn.querySelector('span');
     const prevLabel = labelEl.textContent;
     shareBtn.disabled = true;
-    labelEl.textContent = 'Generating card...';
+    labelEl.textContent = 'Generating...';
 
     try {
       if (activeShareCard?.dataUrl) {
@@ -749,13 +680,12 @@ function initShareCard() {
         parts: lastResultParts,
         proxyUrl: PROXY_URL,
         siteUrl: SITE_URL,
-        cleanPartName,
       });
 
       sharePreviewImg.src = activeShareCard.dataUrl;
 
       // Show native mobile Share button only if browser supports sharing image files
-      const shareFile = new File([activeShareCard.blob], 'selfig-minifig.png', {
+      const shareFile = new File([activeShareCard.blob], 'selfig.png', {
         type: 'image/png',
       });
       const canNativeShare =
@@ -780,7 +710,7 @@ function initShareCard() {
     if (!activeShareCard?.dataUrl) return;
     const link = document.createElement('a');
     link.href = activeShareCard.dataUrl;
-    link.download = 'selfig-minifig.png';
+    link.download = 'selfig.png';
     document.body.appendChild(link);
     link.click();
     link.remove();
@@ -788,17 +718,16 @@ function initShareCard() {
 
   shareNativeBtn.addEventListener('click', async () => {
     if (!activeShareCard?.blob) return;
-    const file = new File([activeShareCard.blob], 'selfig-minifig.png', {
+    const file = new File([activeShareCard.blob], 'selfig.png', {
       type: 'image/png',
     });
     const text = buildShareCaption({
       parts: lastResultParts,
       siteUrl: SITE_URL,
-      cleanPartName,
     });
     try {
       await navigator.share({
-        title: 'My Selfig LEGO Minifigure',
+        title: 'My Selfig',
         text,
         files: [file],
       });
@@ -807,26 +736,6 @@ function initShareCard() {
         showToast('Share cancelled or unavailable — use Download PNG instead.');
       }
     }
-  });
-
-  shareCaptionBtn.addEventListener('click', () => {
-    const caption = buildShareCaption({
-      parts: lastResultParts,
-      siteUrl: SITE_URL,
-      cleanPartName,
-    });
-    navigator.clipboard
-      .writeText(caption)
-      .then(() => {
-        const span = shareCaptionBtn.querySelector('span');
-        span.textContent = 'Copied!';
-        setTimeout(() => {
-          span.textContent = 'Copy Caption';
-        }, 2000);
-      })
-      .catch(() => {
-        showToast('Failed to copy caption');
-      });
   });
 
   document.addEventListener('keydown', (e) => {
@@ -842,7 +751,6 @@ function init() {
   initUpload();
   initCamera();
   initRetry();
-  initCopyParts();
   initShareCard();
 }
 

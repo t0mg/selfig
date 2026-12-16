@@ -196,11 +196,6 @@
 
       <!-- Step 3: Results -->
       <section id="results-section" class="section hidden">
-        <div class="results-header">
-          <h2>Your LEGO Minifigure Match! 🎉</h2>
-          <p>Here's the AI-selected combination of parts that best represents you.</p>
-        </div>
-
         <div class="results-grid">
           <!-- User Photo -->
           <div class="result-source glass-card">
@@ -222,26 +217,16 @@
           <!-- Filled dynamically -->
         </div>
 
-        <!-- Parts List -->
-        <div class="glass-card parts-list-card">
-          <div class="parts-list-header">
-            <h3>📋 Parts List</h3>
-            <button class="btn-copy" id="copy-parts-btn">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
-                <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
-              </svg>
-              <span>Copy</span>
-            </button>
-          </div>
-          <p class="parts-list-tip">Click any Element ID (or <strong>Find All Parts</strong> below) to open directly on LEGO Pick a Brick.</p>
-          <div class="parts-list" id="parts-list">
-            <!-- Filled dynamically -->
-          </div>
-        </div>
-
         <!-- Actions -->
         <div class="results-actions">
+          <button id="share-btn" type="button" class="btn btn-share btn-large">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8" />
+              <polyline points="16 6 12 2 8 6" />
+              <line x1="12" y1="2" x2="12" y2="15" />
+            </svg>
+            <span>Share</span>
+          </button>
           <a id="lego-link" href="#" target="_blank" rel="noopener" class="btn btn-primary btn-large">
             <span>
               <svg class="minifig-head-icon minifig-head-inline" viewBox="0 0 64 64" width="20" height="20" aria-hidden="true">
@@ -251,17 +236,9 @@
                 <circle cx="40" cy="36" r="3.5" fill="#1a1a00"/>
                 <path d="M24 46 Q32 52 40 46" stroke="#1a1a00" stroke-width="2.5" fill="none" stroke-linecap="round"/>
               </svg>
-              Find All Parts on LEGO Pick a Brick
+              Find the parts on LEGO store
             </span>
           </a>
-          <button id="share-btn" type="button" class="btn btn-share btn-large">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8" />
-              <polyline points="16 6 12 2 8 6" />
-              <line x1="12" y1="2" x2="12" y2="15" />
-            </svg>
-            <span>Share / Download Card</span>
-          </button>
           <button id="rematch-btn" class="btn btn-secondary">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <path d="M21 2v6h-6"></path>
@@ -285,8 +262,7 @@
           <div class="modal-backdrop" id="share-modal-backdrop"></div>
           <div class="modal-content share-modal-content glass-card">
             <button class="modal-close" id="share-close" aria-label="Close">✕</button>
-            <h3>Share Your Minifig</h3>
-            <p class="share-subtitle">Instagram-ready 4:5 portrait (1080×1350 PNG)</p>
+            <h3>Share Your Selfig</h3>
             <div class="share-preview-wrap">
               <img id="share-preview-img" class="share-preview-img" alt="Selfig share card preview" />
             </div>
@@ -308,13 +284,6 @@
                   <line x1="15.41" y1="6.51" x2="8.59" y2="10.49" />
                 </svg>
                 <span>Share…</span>
-              </button>
-              <button id="share-caption-btn" type="button" class="btn btn-secondary">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                  <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
-                  <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
-                </svg>
-                <span>Copy Caption</span>
               </button>
             </div>
           </div>
