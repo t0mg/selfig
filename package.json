@@ -3,15 +3,22 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
+  "engines": {
+    "node": ">=22.12.0"
+  },
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "worker:dev": "npx wrangler dev --config worker/wrangler.toml",
+    "worker:deploy": "npx wrangler deploy --config worker/wrangler.toml",
+    "catalog:fetch": "node scripts/fetch-catalog.mjs",
+    "catalog:images": "node scripts/download-images.mjs",
+    "catalog:enrich": "node scripts/enrich-catalog.mjs",
+    "benchmark": "node benchmarks/run-benchmark.mjs"
   },
   "devDependencies": {
+    "@google/genai": "^3.10.0",
     "vite": "^8.0.10"
-  },
-  "dependencies": {
-    "@google/generative-ai": "^0.24.1"
   }
 }

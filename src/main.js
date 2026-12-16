@@ -6,6 +6,11 @@
 import './style.css';
 import { Camera } from './camera.js';
 import { Matcher } from './matcher.js';
+import { TurnstileManager } from './turnstile.js';
+
+// ── Config (set at build time via .env or GitHub Actions vars) ──
+const PROXY_URL = (import.meta.env.VITE_API_PROXY_URL || '').trim();
+const TURNSTILE_SITE_KEY = (import.meta.env.VITE_TURNSTILE_SITE_KEY || '').trim();
 
 // ── State ──
 let matcher = null;
@@ -29,10 +34,22 @@ if ('serviceWorker' in navigator) {
 // ── DOM Elements ──
 const $ = (id) => document.getElementById(id);
 
+const modeBar = $('mode-bar');
+const modeStatus = $('mode-status');
+const modeSwitchBtn = $('mode-switch-btn');
+
 const apiKeySection = $('api-key-section');
 const apiKeyInput = $('api-key-input');
 const apiKeySubmit = $('api-key-submit');
+const hostedReturnWrap = $('hosted-return-wrap');
+const useHostedBtn = $('use-hosted-btn');
 const mainContent = $('main-content');
+
+const fallbackBanner = $('fallback-banner');
+const fallbackBannerText = $('fallback-banner-text');
+const fallbackByokBtn = $('fallback-byok-btn');
+const turnstileContainer = $('turnstile-container');
+const turnstile = new TurnstileManager(TURNSTILE_SITE_KEY, turnstileContainer);
 
 const uploadArea = $('upload-area');
 const uploadPlaceholder = $('upload-placeholder');
@@ -93,15 +110,87 @@ function setStep(step) {
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
-// ── API Key ──
-function initApiKey() {
-  // Check localStorage
-  const saved = localStorage.getItem('selfig_api_key');
-  if (saved) {
-    activateApp(saved);
+// ── Mode & API Key Management (Hosted Worker + BYOK) ──
+function updateModeBar() {
+  if (!matcher) {
+    modeBar.classList.add('hidden');
     return;
   }
 
+  modeBar.classList.remove('hidden');
+  if (matcher.mode === 'proxy') {
+    modeStatus.textContent = '⚡ Free Hosted AI';
+    modeSwitchBtn.textContent = 'Use own API key';
+  } else {
+    modeStatus.textContent = '🔑 Using your API key';
+    modeSwitchBtn.textContent = PROXY_URL ? 'Switch to free hosted' : 'Change key';
+  }
+}
+
+function showFallbackBanner(message) {
+  fallbackBannerText.textContent = message;
+  fallbackBanner.classList.remove('hidden');
+}
+
+function hideFallbackBanner() {
+  fallbackBanner.classList.add('hidden');
+}
+
+function openApiKeyPrompt() {
+  turnstile.unmount();
+  matcher = null;
+  hideFallbackBanner();
+  updateModeBar();
+
+  mainContent.classList.add('hidden');
+  apiKeySection.classList.remove('hidden');
+  hostedReturnWrap.classList.toggle('hidden', !PROXY_URL);
+
+  const saved = localStorage.getItem('selfig_api_key');
+  if (saved) apiKeyInput.value = saved;
+  apiKeyInput.focus();
+}
+
+function activateHostedMode() {
+  localStorage.removeItem('selfig_mode');
+  hideFallbackBanner();
+
+  matcher = new Matcher({
+    proxyUrl: PROXY_URL,
+    getTurnstileToken: turnstile.enabled ? () => turnstile.getToken() : null,
+    onTurnstileConsumed: turnstile.enabled ? () => turnstile.reset() : null,
+  });
+
+  apiKeySection.classList.add('hidden');
+  mainContent.classList.remove('hidden');
+  updateModeBar();
+  setStep(1);
+
+  if (turnstile.enabled) {
+    turnstile.mount().catch((err) => {
+      console.warn('Turnstile mount failed:', err);
+    });
+  }
+}
+
+function activateByokMode(apiKey) {
+  localStorage.setItem('selfig_mode', 'byok');
+  turnstile.unmount();
+  hideFallbackBanner();
+
+  matcher = new Matcher({ apiKey });
+  apiKeySection.classList.add('hidden');
+  mainContent.classList.remove('hidden');
+  updateModeBar();
+  setStep(1);
+
+  // Pre-load catalog for direct client-side matching
+  matcher.loadCatalog().catch((err) => {
+    console.error('Failed to load catalog:', err);
+  });
+}
+
+function initApiKey() {
   apiKeySubmit.addEventListener('click', () => {
     const key = apiKeyInput.value.trim();
     if (!key) {
@@ -109,24 +198,53 @@ function initApiKey() {
       return;
     }
     localStorage.setItem('selfig_api_key', key);
-    activateApp(key);
+    activateByokMode(key);
   });
 
   apiKeyInput.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') apiKeySubmit.click();
   });
-}
 
-function activateApp(apiKey) {
-  matcher = new Matcher(apiKey);
-  apiKeySection.classList.add('hidden');
-  mainContent.classList.remove('hidden');
-  setStep(1);
-
-  // Pre-load catalog
-  matcher.loadCatalog().catch(err => {
-    console.error('Failed to load catalog:', err);
+  useHostedBtn.addEventListener('click', () => {
+    if (PROXY_URL) activateHostedMode();
   });
+
+  modeSwitchBtn.addEventListener('click', () => {
+    if (!matcher) return;
+    if (matcher.mode === 'proxy') {
+      const saved = localStorage.getItem('selfig_api_key');
+      if (saved) {
+        activateByokMode(saved);
+      } else {
+        openApiKeyPrompt();
+      }
+    } else if (PROXY_URL) {
+      activateHostedMode();
+    } else {
+      openApiKeyPrompt();
+    }
+  });
+
+  fallbackByokBtn.addEventListener('click', () => {
+    const saved = localStorage.getItem('selfig_api_key');
+    if (saved) {
+      activateByokMode(saved);
+    } else {
+      openApiKeyPrompt();
+    }
+  });
+
+  // Choose initial mode: prefer hosted proxy when configured unless user opted into BYOK
+  const preferByok = localStorage.getItem('selfig_mode') === 'byok';
+  const savedKey = localStorage.getItem('selfig_api_key');
+
+  if (PROXY_URL && !preferByok) {
+    activateHostedMode();
+  } else if (savedKey) {
+    activateByokMode(savedKey);
+  } else {
+    openApiKeyPrompt();
+  }
 }
 
 // ── Photo Upload ──
@@ -220,6 +338,7 @@ async function startMatching() {
   progressFill.style.width = '0%';
 
   try {
+    hideFallbackBanner();
     const result = await matcher.match(currentPhoto, (progress, message) => {
       progressFill.style.width = `${progress}%`;
       matchingStatus.textContent = message;
@@ -231,10 +350,34 @@ async function startMatching() {
   } catch (error) {
     console.error('Matching failed:', error);
 
-    if (error.message?.includes('API_KEY') || error.message?.includes('401') || error.message?.includes('403')) {
+    if (matcher.mode === 'proxy') {
+      const offerByokFallback =
+        error.status === 429 ||
+        error.status === 503 ||
+        error.code === 'daily_quota_exceeded' ||
+        error.code === 'rate_limited' ||
+        error.code === 'upstream_quota' ||
+        error.code === 'service_misconfigured';
+
+      if (offerByokFallback) {
+        showFallbackBanner(error.message);
+      }
+      showToast(error.message);
+      setStep(1);
+      return;
+    }
+
+    const isAuthError =
+      error.status === 401 ||
+      error.status === 403 ||
+      error.statusCode === 401 ||
+      error.statusCode === 403 ||
+      /API_KEY|api key|401|403/i.test(error.message || '');
+
+    if (isAuthError) {
       showToast('Invalid API key. Please check your Gemini API key.');
       localStorage.removeItem('selfig_api_key');
-      setTimeout(() => location.reload(), 2000);
+      openApiKeyPrompt();
     } else {
       showToast('Matching failed: ' + error.message);
       setStep(1);

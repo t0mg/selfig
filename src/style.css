@@ -240,6 +240,76 @@ a:hover {
   font-weight: 400;
 }
 
+.mode-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin-top: 0.75rem;
+  padding: 0.3rem 0.75rem;
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: 999px;
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+}
+
+.mode-status {
+  font-weight: 500;
+  color: var(--text-primary);
+}
+
+.mode-switch-btn,
+.btn-link {
+  background: none;
+  border: none;
+  padding: 0;
+  font: inherit;
+  color: var(--lego-blue);
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  transition: opacity var(--transition);
+}
+
+@media (prefers-color-scheme: dark) {
+  .mode-switch-btn,
+  .btn-link {
+    color: var(--accent);
+  }
+}
+
+.mode-switch-btn:hover,
+.btn-link:hover {
+  opacity: 0.8;
+}
+
+.hosted-return-wrap {
+  margin-top: 0.85rem;
+  font-size: 0.85rem;
+}
+
+.fallback-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem 0.75rem;
+  margin-bottom: 1rem;
+  padding: 0.75rem 1rem;
+  border-radius: var(--radius-sm);
+  background: rgba(255, 215, 0, 0.12);
+  border: 1px solid var(--border-focus);
+  font-size: 0.875rem;
+  color: var(--text-primary);
+}
+
+.turnstile-container {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 1rem;
+}
+
 /* ── Glass Card ── */
 .glass-card {
   background: var(--gradient-card);

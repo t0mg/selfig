@@ -17,6 +17,17 @@ lerna-debug.log*
 # Scraped / generated data (large, regeneratable via scripts)
 /data/
 
+# Local environment secrets & Cloudflare Wrangler state
+.env
+.env.*.local
+.dev.vars
+.wrangler/
+
+# Local benchmark images & generated comparison reports
+/benchmarks/images/
+/benchmarks/report.html
+/benchmarks/results.json
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json

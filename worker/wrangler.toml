@@ -1,0 +1,57 @@
+# Cloudflare Worker configuration for the Selfig Gemini Decision 2 proxy.
+#
+# Required secret (set once via Wrangler — never commit):
+#   npx wrangler secret put GEMINI_API_KEY --config worker/wrangler.toml
+#
+# Strongly recommended secret for public deployments (Cloudflare Turnstile):
+#   npx wrangler secret put TURNSTILE_SECRET_KEY --config worker/wrangler.toml
+#
+# Local development:
+#   Create `worker/.dev.vars` (gitignored) with:
+#     GEMINI_API_KEY=your_key_here
+#   Then run: npm run worker:dev
+
+name = "selfig-api"
+main = "index.js"
+compatibility_date = "2026-12-16"
+compatibility_flags = ["nodejs_compat"]
+
+[observability]
+enabled = true
+
+[observability.traces]
+enabled = true
+
+[vars]
+# Comma-separated list of browser origins allowed to call POST /api/match.
+ALLOWED_ORIGINS = "https://t0mg.github.io,http://localhost:3000"
+# Reject POST /api/match requests without an Origin header (set "false" only for CLI testing).
+REQUIRE_ORIGIN = "true"
+# Comma-separated production Turnstile hostnames to accept (never include localhost in production).
+TURNSTILE_ALLOWED_HOSTNAMES = "t0mg.github.io"
+# Hard global daily match cap when DAILY_QUOTA_KV is bound below (~$0.0014/match -> 500/day ≈ $0.70 max).
+DAILY_LIMIT = "500"
+# Fallback catalog URL if KV catalog keys are not seeded in local dev.
+CATALOG_URL = "https://t0mg.github.io/selfig/data/catalog-final.json"
+
+# Native Workers Rate Limiting bindings (included on Workers Free tier).
+# Per-IP burst limit: max 5 matches per minute per IP.
+[[ratelimits]]
+name = "IP_RATE_LIMITER"
+namespace_id = "1001"
+[ratelimits.simple]
+limit = 5
+period = 60
+
+# Global burst limit: max 30 matches per minute across all visitors.
+[[ratelimits]]
+name = "GLOBAL_RATE_LIMITER"
+namespace_id = "1002"
+[ratelimits.simple]
+limit = 30
+period = 60
+
+# Global daily budget cap via Workers KV (Free tier: 1,000 writes/day).
+[[kv_namespaces]]
+binding = "DAILY_QUOTA_KV"
+id = "5ecc5bfcee3b4c17a866fd319a4bfdde"

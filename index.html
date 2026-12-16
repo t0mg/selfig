@@ -34,6 +34,10 @@
           <span class="logo-text">Sel<span class="logo-accent">fig</span></span>
         </div>
         <p class="tagline">Turn yourself into a LEGO minifigure with AI</p>
+        <div id="mode-bar" class="mode-bar hidden">
+          <span id="mode-status" class="mode-status"></span>
+          <button id="mode-switch-btn" type="button" class="mode-switch-btn"></button>
+        </div>
       </div>
     </header>
 
@@ -56,6 +60,9 @@
         <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener" class="api-key-help">
           Get a free API key from Google AI Studio →
         </a>
+        <div id="hosted-return-wrap" class="hosted-return-wrap hidden">
+          <button id="use-hosted-btn" type="button" class="btn-link">← Back to free hosted mode</button>
+        </div>
       </div>
     </section>
 
@@ -100,6 +107,13 @@
             <img id="upload-preview" class="upload-preview hidden" alt="Uploaded photo preview" />
             <input type="file" id="file-input" accept="image/*" hidden />
           </div>
+
+          <div id="fallback-banner" class="fallback-banner hidden">
+            <span id="fallback-banner-text"></span>
+            <button id="fallback-byok-btn" type="button" class="btn-link">Use your own Gemini API key →</button>
+          </div>
+
+          <div id="turnstile-container" class="turnstile-container hidden"></div>
 
           <div class="upload-actions">
             <button id="camera-btn" class="btn btn-secondary">
