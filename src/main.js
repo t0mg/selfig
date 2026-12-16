@@ -568,7 +568,7 @@ function displayResults(result, animate = true) {
           }
         }
         card.querySelector('.part-card-desc').textContent = part.reason;
-        
+
         const priceEl = card.querySelector('.part-card-price');
         if (part.price) {
           if (priceEl) priceEl.textContent = part.price.formattedAmount;
@@ -590,7 +590,7 @@ function displayResults(result, animate = true) {
           }
         }
 
-        // Keep "Find the parts on LEGO store" multi-search URL in sync
+        // Keep "Find the parts on LEGO.com" multi-search URL in sync
         legoLink.href = getLegoAllPartsUrl(lastResultParts);
       });
     }
