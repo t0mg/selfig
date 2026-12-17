@@ -12,6 +12,12 @@ import {
   renderShareCard,
 } from './share-card.js';
 import { TurnstileManager } from './turnstile.js';
+import {
+  normalizeMode,
+  trackGenerate,
+  trackGenerateError,
+  trackShare,
+} from './metrics.js';
 
 // ── Config (set at build time via .env or GitHub Actions vars) ──
 const PROXY_URL = (import.meta.env.VITE_API_PROXY_URL || '').trim();
@@ -41,6 +47,7 @@ function getLegoAllPartsUrl(parts) {
 // ── State ──
 let matcher = null;
 let currentPhoto = null;
+let currentPhotoSource = 'upload';
 let currentDescription = null;
 const camera = new Camera();
 
@@ -287,7 +294,7 @@ function initUpload() {
 
   // File input change
   fileInput.addEventListener('change', (e) => {
-    if (e.target.files[0]) handlePhoto(e.target.files[0]);
+    if (e.target.files[0]) handlePhoto(e.target.files[0], 'upload');
   });
 
   // Drag & drop
@@ -305,7 +312,7 @@ function initUpload() {
     uploadArea.classList.remove('drag-over');
     const file = e.dataTransfer.files[0];
     if (file?.type.startsWith('image/')) {
-      handlePhoto(file);
+      handlePhoto(file, 'upload');
     } else {
       showToast('Please drop an image file');
     }
@@ -315,8 +322,9 @@ function initUpload() {
   matchBtn.addEventListener('click', startMatching);
 }
 
-function handlePhoto(file) {
+function handlePhoto(file, source = 'upload') {
   currentPhoto = file;
+  currentPhotoSource = source;
 
   const url = URL.createObjectURL(file);
   uploadPreview.src = url;
@@ -353,13 +361,16 @@ function initCamera() {
   cameraCapture.addEventListener('click', async () => {
     const file = await camera.capture();
     camera.close();
-    handlePhoto(file);
+    handlePhoto(file, 'camera');
   });
 }
 
 // ── Matching ──
 async function startMatching() {
   if (!currentPhoto || !matcher) return;
+
+  const mode = normalizeMode(matcher.mode);
+  const source = currentPhotoSource;
 
   setStep(2);
 
@@ -375,10 +386,12 @@ async function startMatching() {
     });
     currentDescription = result.personDescription;
 
+    trackGenerate({ mode, source });
     displayResults(result);
     setStep(3);
   } catch (error) {
     console.error('Matching failed:', error);
+    trackGenerateError({ mode, error });
 
     if (matcher.mode === 'proxy') {
       const offerByokFallback =
@@ -636,6 +649,7 @@ function cleanPartName(name) {
 function initRetry() {
   retryBtn.addEventListener('click', () => {
     currentPhoto = null;
+    currentPhotoSource = 'upload';
     currentDescription = null;
     uploadPreview.classList.add('hidden');
     uploadPlaceholder.classList.remove('hidden');
@@ -689,6 +703,7 @@ function initShareCard() {
       shareNativeBtn.classList.toggle('hidden', !canNativeShare);
 
       shareModal.classList.remove('hidden');
+      trackShare('open');
     } catch (err) {
       console.error('Share card generation failed:', err);
       showToast('Could not generate share card. Please try again.');
@@ -709,6 +724,7 @@ function initShareCard() {
     document.body.appendChild(link);
     link.click();
     link.remove();
+    trackShare('download');
   });
 
   shareNativeBtn.addEventListener('click', async () => {
@@ -726,6 +742,7 @@ function initShareCard() {
         text,
         files: [file],
       });
+      trackShare('native');
     } catch (err) {
       if (err?.name !== 'AbortError') {
         showToast('Share cancelled or unavailable — use Download PNG instead.');
