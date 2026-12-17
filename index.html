@@ -117,50 +117,19 @@
           <div id="turnstile-container" class="turnstile-container hidden"></div>
 
           <div class="upload-actions">
-            <button id="camera-btn" class="btn btn-secondary">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <button id="camera-btn" type="button" class="btn btn-secondary" aria-haspopup="dialog">
+              <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
                 <circle cx="12" cy="13" r="4" />
               </svg>
               <span>Use Camera</span>
             </button>
-            <button id="match-btn" class="btn btn-primary hidden" disabled>
+            <button id="match-btn" type="button" class="btn btn-primary hidden" disabled>
               <span>Find My Minifig</span>
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <path d="M5 12h14M12 5l7 7-7 7" />
               </svg>
             </button>
-          </div>
-        </div>
-
-        <!-- Camera Modal -->
-        <div id="camera-modal" class="modal hidden">
-          <div class="modal-backdrop"></div>
-          <div class="modal-content glass-card">
-            <button class="modal-close" id="camera-close">✕</button>
-            <h3>Take a Selfie</h3>
-            <div class="camera-container">
-              <video id="camera-video" autoplay playsinline></video>
-              <canvas id="camera-canvas" hidden></canvas>
-              <div class="camera-overlay">
-                <div class="camera-frame"></div>
-              </div>
-            </div>
-            <div class="camera-actions">
-              <button id="camera-switch" class="btn btn-secondary btn-round-sm" title="Switch camera">
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                  <path d="M20 16v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-4" />
-                  <path d="M4 8V4a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v4" />
-                  <polyline points="15 3 20 8 15 13" />
-                  <polyline points="9 21 4 16 9 11" />
-                </svg>
-              </button>
-              <button id="camera-capture" class="btn btn-primary btn-round">
-                <svg width="32" height="32" viewBox="0 0 24 24" fill="currentColor">
-                  <circle cx="12" cy="12" r="10" />
-                </svg>
-              </button>
-            </div>
           </div>
         </div>
       </section>
@@ -221,8 +190,8 @@
 
         <!-- Actions -->
         <div class="results-actions">
-          <button id="share-btn" type="button" class="btn btn-share btn-large">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <button id="share-btn" type="button" class="btn btn-share btn-large" aria-haspopup="dialog">
+            <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8" />
               <polyline points="16 6 12 2 8 6" />
               <line x1="12" y1="2" x2="12" y2="15" />
@@ -242,45 +211,13 @@
               Find the parts on LEGO.com
             </span>
           </a>
-          <button id="retry-btn" class="btn btn-secondary">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <button id="retry-btn" type="button" class="btn btn-secondary">
+            <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <polyline points="23 4 23 10 17 10" />
               <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" />
             </svg>
             <span>Try Another Photo</span>
           </button>
-        </div>
-
-        <!-- Share / Download Modal -->
-        <div id="share-modal" class="modal hidden">
-          <div class="modal-backdrop" id="share-modal-backdrop"></div>
-          <div class="modal-content share-modal-content glass-card">
-            <button class="modal-close" id="share-close" aria-label="Close">✕</button>
-            <h3>Share Your Selfig</h3>
-            <div class="share-preview-wrap">
-              <img id="share-preview-img" class="share-preview-img" alt="Selfig share card preview" />
-            </div>
-            <div class="share-actions">
-              <button id="share-download-btn" type="button" class="btn btn-primary">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                  <polyline points="7 10 12 15 17 10" />
-                  <line x1="12" y1="15" x2="12" y2="3" />
-                </svg>
-                <span>Download PNG</span>
-              </button>
-              <button id="share-native-btn" type="button" class="btn btn-secondary hidden">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                  <circle cx="18" cy="5" r="3" />
-                  <circle cx="6" cy="12" r="3" />
-                  <circle cx="18" cy="19" r="3" />
-                  <line x1="8.59" y1="13.51" x2="15.42" y2="17.49" />
-                  <line x1="15.41" y1="6.51" x2="8.59" y2="10.49" />
-                </svg>
-                <span>Share…</span>
-              </button>
-            </div>
-          </div>
         </div>
       </section>
     </main>
@@ -291,6 +228,73 @@
         Source code <a href="https://github.com/t0mg/selfig/">on GitHub</a>.
       </p>
     </footer>
+  </div>
+
+  <!-- Camera Modal -->
+  <div id="camera-modal" class="modal hidden">
+    <div class="modal-backdrop" id="camera-modal-backdrop" aria-hidden="true"></div>
+    <div class="modal-content glass-card" role="dialog" aria-modal="true" aria-labelledby="camera-modal-title" tabindex="-1">
+      <button type="button" class="modal-close" id="camera-close" aria-label="Close camera dialog">
+        <span aria-hidden="true">✕</span>
+      </button>
+      <h3 id="camera-modal-title">Take a Selfie</h3>
+      <div class="camera-container">
+        <video id="camera-video" autoplay playsinline></video>
+        <canvas id="camera-canvas" hidden></canvas>
+        <div class="camera-overlay" aria-hidden="true">
+          <div class="camera-frame"></div>
+        </div>
+      </div>
+      <div class="camera-actions">
+        <button id="camera-switch" type="button" class="btn btn-secondary btn-round-sm" title="Switch camera" aria-label="Switch camera">
+          <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M20 16v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-4" />
+            <path d="M4 8V4a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v4" />
+            <polyline points="15 3 20 8 15 13" />
+            <polyline points="9 21 4 16 9 11" />
+          </svg>
+        </button>
+        <button id="camera-capture" type="button" class="btn btn-primary btn-round" aria-label="Take photo">
+          <svg aria-hidden="true" width="32" height="32" viewBox="0 0 24 24" fill="currentColor">
+            <circle cx="12" cy="12" r="10" />
+          </svg>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Share / Download Modal -->
+  <div id="share-modal" class="modal hidden">
+    <div class="modal-backdrop" id="share-modal-backdrop" aria-hidden="true"></div>
+    <div class="modal-content share-modal-content glass-card" role="dialog" aria-modal="true" aria-labelledby="share-modal-title" tabindex="-1">
+      <button type="button" class="modal-close" id="share-close" aria-label="Close share dialog">
+        <span aria-hidden="true">✕</span>
+      </button>
+      <h3 id="share-modal-title">Share Your Selfig</h3>
+      <div class="share-preview-wrap">
+        <img id="share-preview-img" class="share-preview-img" alt="Selfig share card preview" />
+      </div>
+      <div class="share-actions">
+        <button id="share-download-btn" type="button" class="btn btn-primary">
+          <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+            <polyline points="7 10 12 15 17 10" />
+            <line x1="12" y1="15" x2="12" y2="3" />
+          </svg>
+          <span>Download PNG</span>
+        </button>
+        <button id="share-native-btn" type="button" class="btn btn-secondary hidden">
+          <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="18" cy="5" r="3" />
+            <circle cx="6" cy="12" r="3" />
+            <circle cx="18" cy="19" r="3" />
+            <line x1="8.59" y1="13.51" x2="15.42" y2="17.49" />
+            <line x1="15.41" y1="6.51" x2="8.59" y2="10.49" />
+          </svg>
+          <span>Share…</span>
+        </button>
+      </div>
+    </div>
   </div>
 
   <script defer src="https://t0mg-pages.tom-1bb.workers.dev/c.js" data-project="selfig" data-page="home"></script>

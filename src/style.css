@@ -24,8 +24,12 @@
   --overlay-rgb: 0, 0, 0;
   --bg-card: rgba(var(--overlay-rgb), 0.03);
   --bg-card-hover: rgba(var(--overlay-rgb), 0.05);
+  --bg-modal: #ffffff;
   --border-subtle: rgba(var(--overlay-rgb), 0.1);
+  --border-modal: rgba(0, 0, 0, 0.12);
   --border-focus: rgba(255, 215, 0, 0.6);
+  --modal-backdrop: rgba(0, 0, 0, 0.6);
+  --focus-ring: var(--lego-blue);
 
   --text-primary: #18181b;
   --text-secondary: #52525b;
@@ -61,8 +65,12 @@
 
     --bg-card: rgba(var(--overlay-rgb), 0.08);
     --bg-card-hover: rgba(var(--overlay-rgb), 0.12);
+    --bg-modal: #161622;
     --border-subtle: rgba(var(--overlay-rgb), 0.12);
+    --border-modal: rgba(255, 255, 255, 0.16);
     --border-focus: rgba(255, 215, 0, 0.4);
+    --modal-backdrop: rgba(0, 0, 0, 0.78);
+    --focus-ring: var(--accent);
 
     --text-primary: #f0f0f5;
     --text-secondary: #8888a0;
@@ -402,7 +410,7 @@ a:hover {
   font-size: 0.95rem;
   font-weight: 600;
   cursor: pointer;
-  transition: all var(--transition);
+  transition: background var(--transition), border-color var(--transition), color var(--transition), transform var(--transition), box-shadow var(--transition), opacity var(--transition);
   white-space: nowrap;
 }
 
@@ -602,7 +610,11 @@ a:hover {
   justify-content: center;
 }
 
-/* ── Camera Modal ── */
+body.modal-open {
+  overflow: hidden;
+}
+
+/* ── Modals ── */
 .modal {
   position: fixed;
   top: 0;
@@ -623,8 +635,9 @@ a:hover {
 .modal-backdrop {
   position: absolute;
   inset: 0;
-  background: rgba(0, 0, 0, 0.75);
+  background: var(--modal-backdrop);
   backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
 }
 
 .modal-content {
@@ -633,7 +646,25 @@ a:hover {
   width: 100%;
   max-width: 480px;
   text-align: center;
+  background: var(--bg-modal);
+  color: var(--text-primary);
+  border-color: var(--border-modal);
+  box-shadow: var(--shadow-lg);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
   animation: fadeSlideUp 0.3s ease-out;
+}
+
+.modal-content:hover {
+  border-color: var(--border-modal);
+}
+
+.modal-content:focus {
+  outline: none;
+}
+
+.modal-content h3 {
+  padding: 0 2.25rem;
 }
 
 .modal-close {
@@ -651,12 +682,18 @@ a:hover {
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: all var(--transition);
+  transition: background-color var(--transition), color var(--transition);
 }
 
 .modal-close:hover {
   background: rgba(var(--overlay-rgb), 0.1);
   color: var(--text-primary);
+}
+
+.modal-close:focus-visible,
+.modal-content .btn:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
 }
 
 .camera-container {

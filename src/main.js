@@ -6,6 +6,7 @@
 import './style.css';
 import { Camera } from './camera.js';
 import { Matcher } from './matcher.js';
+import { createModalController } from './modal.js';
 import {
   DEFAULT_SITE_URL,
   buildShareCaption,
@@ -68,6 +69,8 @@ if ('serviceWorker' in navigator) {
 // ── DOM Elements ──
 const $ = (id) => document.getElementById(id);
 
+const appRoot = $('app');
+
 const modeBar = $('mode-bar');
 const modeStatus = $('mode-status');
 const modeSwitchBtn = $('mode-switch-btn');
@@ -93,6 +96,8 @@ const cameraBtn = $('camera-btn');
 const matchBtn = $('match-btn');
 
 const cameraModal = $('camera-modal');
+const cameraModalBackdrop = $('camera-modal-backdrop');
+const cameraModalDialog = cameraModal?.querySelector('[role="dialog"]') || cameraModal;
 const cameraClose = $('camera-close');
 const cameraCapture = $('camera-capture');
 const cameraSwitch = $('camera-switch');
@@ -111,6 +116,7 @@ const legoLink = $('lego-link');
 const shareBtn = $('share-btn');
 const shareModal = $('share-modal');
 const shareModalBackdrop = $('share-modal-backdrop');
+const shareModalDialog = shareModal?.querySelector('[role="dialog"]') || shareModal;
 const shareClose = $('share-close');
 const sharePreviewImg = $('share-preview-img');
 const shareDownloadBtn = $('share-download-btn');
@@ -123,6 +129,8 @@ function showToast(message, duration = 4000) {
   if (!toast) {
     toast = document.createElement('div');
     toast.className = 'toast';
+    toast.setAttribute('role', 'status');
+    toast.setAttribute('aria-live', 'polite');
     document.body.appendChild(toast);
   }
   toast.textContent = message;
@@ -441,17 +449,36 @@ function handlePhoto(file, source = 'upload') {
 }
 
 // ── Camera ──
+let cameraModalController = null;
+
+function closeCameraModal() {
+  camera.close();
+  cameraModalController?.close();
+}
+
 function initCamera() {
+  cameraModalController = createModalController({
+    modalEl: cameraModal,
+    dialogEl: cameraModalDialog,
+    backgroundEl: appRoot,
+    onRequestClose: closeCameraModal,
+  });
+
   cameraBtn.addEventListener('click', async () => {
+    cameraModalController.open({
+      returnFocusTo: cameraBtn,
+      initialFocus: cameraClose,
+    });
     try {
       await camera.open();
     } catch (error) {
+      closeCameraModal();
       showToast(error.message);
     }
   });
 
-  cameraClose.addEventListener('click', () => camera.close());
-  document.querySelector('.modal-backdrop')?.addEventListener('click', () => camera.close());
+  cameraClose.addEventListener('click', closeCameraModal);
+  cameraModalBackdrop?.addEventListener('click', closeCameraModal);
 
   cameraSwitch.addEventListener('click', async () => {
     try {
@@ -463,7 +490,7 @@ function initCamera() {
 
   cameraCapture.addEventListener('click', async () => {
     const file = await camera.capture();
-    camera.close();
+    closeCameraModal();
     handlePhoto(file, 'camera');
   });
 }
@@ -769,9 +796,11 @@ function initRetry() {
 
 // ── Share / Download Instagram Card ──
 let activeShareCard = null;
+let shareModalController = null;
 
 function closeShareModal() {
-  shareModal.classList.add('hidden');
+  shareModalController?.close();
+  sharePreviewImg.removeAttribute('src');
   if (activeShareCard?.dataUrl) {
     URL.revokeObjectURL(activeShareCard.dataUrl);
   }
@@ -779,6 +808,13 @@ function closeShareModal() {
 }
 
 function initShareCard() {
+  shareModalController = createModalController({
+    modalEl: shareModal,
+    dialogEl: shareModalDialog,
+    backgroundEl: appRoot,
+    onRequestClose: closeShareModal,
+  });
+
   shareBtn.addEventListener('click', async () => {
     if (!currentPhoto || !lastResultParts.length) return;
 
@@ -787,6 +823,7 @@ function initShareCard() {
     shareBtn.disabled = true;
     labelEl.textContent = 'Generating...';
 
+    let opened = false;
     try {
       if (activeShareCard?.dataUrl) {
         URL.revokeObjectURL(activeShareCard.dataUrl);
@@ -810,7 +847,11 @@ function initShareCard() {
         navigator.canShare({ files: [shareFile] });
       shareNativeBtn.classList.toggle('hidden', !canNativeShare);
 
-      shareModal.classList.remove('hidden');
+      shareModalController.open({
+        returnFocusTo: shareBtn,
+        initialFocus: shareClose,
+      });
+      opened = true;
       trackShare('open');
     } catch (err) {
       console.error('Share card generation failed:', err);
@@ -818,6 +859,9 @@ function initShareCard() {
     } finally {
       shareBtn.disabled = false;
       labelEl.textContent = prevLabel;
+      if (!opened && document.activeElement === document.body) {
+        shareBtn.focus({ preventScroll: true });
+      }
     }
   });
 
@@ -855,12 +899,6 @@ function initShareCard() {
       if (err?.name !== 'AbortError') {
         showToast('Share cancelled or unavailable — use Download PNG instead.');
       }
-    }
-  });
-
-  document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && !shareModal.classList.contains('hidden')) {
-      closeShareModal();
     }
   });
 }
