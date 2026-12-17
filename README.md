@@ -37,19 +37,19 @@ Open [http://localhost:3000](http://localhost:3000), enter your Gemini API key, 
 
 ### 1. Catalog Scraping
 
-The LEGO minifigure builder exposes a GraphQL API. The `scripts/fetch-catalog.mjs` script fetches all currently available parts across the 5 categories (`BAM_HEAD`, `BAM_HEADWEAR`, `BAM_TORSO`, `BAM_LEG`, `BAM_ACC`).
+The `scripts/fetch-catalog.mjs` script fetches all currently available LEGO Build a Minifigure parts across the 5 categories (`BAM_HEAD`, `BAM_HEADWEAR`, `BAM_TORSO`, `BAM_LEG`, `BAM_ACC`) and expands `BAM_ACC` with in-stock LEGO Pick a Brick accessories (`Food & Drink`, `Minifigure Handheld Accessories`, `Minifigure Tools & Accessories`, `Animals & Creatures`, and handheld `Flowers`), deduplicated by element ID.
 
 ### 2. Catalog Enrichment
 
-Part names from the API are generic (e.g. "MINI HEAD NO. 3377"). The `scripts/enrich-catalog.mjs` script uses `@google/genai` (`gemini-3.5-flash-lite` via the Interactions API) to generate rich text descriptions for newly added parts while reusing existing descriptions from `public/data/catalog-final.json`:
+Part names from the API are generic (e.g. "MINI HEAD NO. 3377" or "VEGETABLE, NO. 3"). The `scripts/enrich-catalog.mjs` script uses `@google/genai` (`gemini-4-hydrogen` via the Interactions API) to generate rich text descriptions for newly added parts — and structured JSON curation (`isUsableProp` + semantic `bucket`) for accessories — while reusing existing descriptions from `public/data/catalog-final.json`:
 
 > *"Yellow head with brown mustache, wide grin, and slightly raised eyebrows. Dual-sided: reverse shows surprised expression."*
 
 ### 3. AI Matching (`gemini-decision-2` 2-Step Semantic Router)
 
 When a user uploads a photo, `src/decision-engine.js` calls the `v1beta` Decisions API directly via a lightweight zero-dependency REST client (`createDecisionsClient`, zero output tokens):
-1. **Step 1 — Low-res Semantic Router (`resolution: 'low'`, 280 image tokens, zero catalog text)**: Routes headwear into `bald` / `hat` / `dark_hair` / `light_hair` and checks 4 binary (`noul`) signals (`is_child`, `has_accessory`, `has_second_accessory`, `has_weapon`).
-2. **Step 2 — Pruned Medium-res Matcher (`resolution: 'medium'`, 560 image tokens, compact `tags`)**: Sends **only** the relevant headwear bucket(s) (any with `P >= 0.20`, skipping headwear entirely when bald), omits short child legs for adults, omits all accessories when none are visible (and skips weapon parts unless a weapon is seen), and uses compact telegraphic part `tags` (~48% fewer tokens than verbose descriptions).
+1. **Step 1 — Low-res Semantic Router (`resolution: 'low'`, 280 image tokens, zero catalog text)**: Routes headwear into `bald` / `hat` / `dark_hair` / `light_hair` and checks binary (`noul`) signals (`is_child`, `has_food_nature`, `has_animal_pet`, `has_weapon_combat`, `has_everyday_prop`, `has_second_accessory`).
+2. **Step 2 — Pruned Medium-res Matcher (`resolution: 'medium'`, 560 image tokens, compact `tags`)**: Sends **only** the relevant headwear bucket(s) (any with `P >= 0.20`, skipping headwear entirely when bald), omits short child legs for adults, sends **only** the triggered semantic accessory bucket(s) (keeping every bucket single-chunk under 250 parts and skipping accessories entirely when none are present), and uses compact telegraphic part `tags` (~48% fewer tokens than verbose descriptions).
 3. **Assembly**: Ranks cross-bucket headwear candidates via the Law of Total Probability (`P(bucket) × P(part | bucket)`) and returns the top 3 ranked parts per slot.
 
 `src/decision-engine.js` is runtime-agnostic with zero third-party dependencies, so the exact same matching engine and REST client power **both** modes:
@@ -107,7 +107,7 @@ selfig/
 │   └── enrich-catalog.mjs      # Generate AI descriptions for new parts (--sync-only supported)
 ├── public/
 │   └── data/
-│       └── catalog-final.json  # Enriched catalog (1,048 active parts, committed)
+│       └── catalog-final.json  # Enriched catalog (1,323 active parts, committed)
 ├── data/                       # Scraped data (gitignored)
 │   ├── catalog.json
 │   ├── catalog-enriched.json

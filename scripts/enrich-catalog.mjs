@@ -1,9 +1,16 @@
 /**
  * Enriches the LEGO catalog with AI-generated descriptions using Gemini Vision
- * via `@google/genai` (Interactions API + `gemini-3.5-flash-lite` at medium resolution).
+ * via `@google/genai` (Interactions API + `gemini-4-hydrogen` at medium resolution).
  *
- * Automatically reuses existing descriptions from `public/data/catalog-final.json`
- * and `data/catalog-enriched.json` so catalog refreshes only process newly added parts.
+ * For `BAM_ACC` (which merges Build a Minifigure + Pick a Brick accessories),
+ * uses structured JSON output to simultaneously:
+ *   - Generate a factual 1-sentence visual description
+ *   - Classify `isUsableProp` (filtering out detached limbs, barding, plates, connectors, etc.)
+ *   - Assign a semantic `bucket` (`food_nature` | `animals_pets` | `weapons_combat` | `everyday_props`)
+ *
+ * Automatically reuses existing descriptions & curation decisions from
+ * `public/data/catalog-final.json` and `data/catalog-enriched.json` so catalog
+ * refreshes only process newly added parts.
  *
  * Usage:
  *   GEMINI_API_KEY=your_key node scripts/enrich-catalog.mjs
@@ -21,7 +28,37 @@ const DATA_DIR = join(ROOT_DIR, 'data');
 const IMAGES_DIR = join(DATA_DIR, 'images');
 const PUBLIC_FINAL_PATH = join(ROOT_DIR, 'public', 'data', 'catalog-final.json');
 
-const ENRICH_MODEL = 'gemini-3.5-flash-lite';
+const ENRICH_MODEL = 'gemini-4-hydrogen';
+
+const ACCESSORY_BUCKETS = [
+  'food_nature',
+  'animals_pets',
+  'weapons_combat',
+  'everyday_props',
+];
+
+const ACC_RESPONSE_SCHEMA = {
+  type: 'object',
+  properties: {
+    description: {
+      type: 'string',
+      description:
+        '1 concise factual sentence describing what the LEGO object is, its color, and any distinguishing features.',
+    },
+    isUsableProp: {
+      type: 'boolean',
+      description:
+        'True if this is a recognizable standalone minifigure prop, food/drink/fruit/vegetable, flower, weapon/shield/magic effect, tool/instrument/book/bag/gear, or whole small pet/animal. False for detached creature limbs/hands/heads/tails, animal saddles/barding/armor plates, structural bricks/plates/connectors/racks, bare generic handles/pegs without a recognizable object, or multi-piece assembly sub-parts.',
+    },
+    bucket: {
+      type: 'string',
+      enum: ACCESSORY_BUCKETS,
+      description:
+        'Semantic routing bucket: food_nature (food, drinks, cups, mugs, bottles, teapots, fruits, vegetables, flowers, plants), animals_pets (whole animals, pets, birds, spiders, critters), weapons_combat (swords, guns, bows, spears, axes, knives, shields, staffs, magic wands, combat flames/lightning/claws), or everyday_props (tools, bags, baskets, backpacks, books, laptops, cameras, musical instruments, sports gear, lanterns, toys, umbrellas, trophies, crystals, rings, etc.).',
+    },
+  },
+  required: ['description', 'isUsableProp', 'bucket'],
+};
 
 const CATEGORY_DIRS = {
   BAM_HEAD: 'heads',
@@ -60,10 +97,10 @@ Be factual and precise.`,
 - Any printed details (belt, shoes, pattern, etc.)
 Be factual and precise.`,
 
-  BAM_ACC: `Describe this LEGO minifigure accessory in 1 concise sentence. Focus on:
-- What the object is (sword, shield, cup, tool, animal, food, instrument, etc.)
-- Color
-- Any distinguishing features
+  BAM_ACC: `Analyze this LEGO minifigure accessory / prop image and return JSON with:
+- description: 1 concise factual sentence covering what the object is, its exact color, and distinguishing features.
+- isUsableProp: true ONLY if this is a recognizable standalone accessory, food/drink/vegetable/fruit, flower, whole small animal/pet, weapon/shield, or handheld/wearable prop for a minifigure photo match. Set false for detached creature limbs/hands/tails, horse barding/saddles, structural plates/bricks/connectors/tool racks, or tiny unidentifiable pegs/stems.
+- bucket: one of "food_nature", "animals_pets", "weapons_combat", or "everyday_props".
 Be factual and precise.`,
 };
 
@@ -120,6 +157,24 @@ function hasRealDescription(part) {
   );
 }
 
+function isAlreadyProcessed(part, category) {
+  if (!part) return false;
+  if (part.isUsableProp === false) return true;
+  if (!hasRealDescription(part)) return false;
+  if (category === 'BAM_ACC' && !ACCESSORY_BUCKETS.includes(part.bucket)) {
+    return false;
+  }
+  return true;
+}
+
+function resolveLocalImage(dirName, partId) {
+  const webpPath = join(IMAGES_DIR, dirName, `${partId}.webp`);
+  if (existsSync(webpPath)) return { path: webpPath, mimeType: 'image/webp' };
+  const jpgPath = join(IMAGES_DIR, dirName, `${partId}.jpg`);
+  if (existsSync(jpgPath)) return { path: jpgPath, mimeType: 'image/jpeg' };
+  return null;
+}
+
 function loadSeededDescriptions(enrichedPath) {
   const seeded = {};
 
@@ -136,13 +191,13 @@ function loadSeededDescriptions(enrichedPath) {
     }
   }
 
-  // 2. Overlay any in-progress local cache
+  // 2. Overlay any in-progress local cache (including `isUsableProp: false` rejections)
   if (existsSync(enrichedPath)) {
     const local = JSON.parse(readFileSync(enrichedPath, 'utf-8'));
     for (const [category, map] of Object.entries(local)) {
       if (!seeded[category]) seeded[category] = {};
       for (const [id, part] of Object.entries(map || {})) {
-        if (hasRealDescription(part)) {
+        if (part?.isUsableProp === false || hasRealDescription(part)) {
           seeded[category][id] = part;
         }
       }
@@ -177,7 +232,7 @@ async function main() {
   );
   console.log(`📂 Seeded ${seededCount} existing part descriptions\n`);
 
-  const stats = { total: 0, enriched: 0, skipped: 0, failed: 0, pending: 0 };
+  const stats = { total: 0, enriched: 0, skipped: 0, rejected: 0, failed: 0, pending: 0 };
 
   if (!syncOnly) {
     for (const [category, dirName] of Object.entries(CATEGORY_DIRS)) {
@@ -197,50 +252,85 @@ async function main() {
         const promises = batch.map(async (part) => {
           stats.total++;
 
-          // Skip if already enriched with a real description
-          if (hasRealDescription(enrichedData[category][part.id])) {
+          // Skip if already enriched (including previously rejected non-props)
+          if (isAlreadyProcessed(enrichedData[category][part.id], category)) {
             stats.skipped++;
             return;
           }
 
-          const imagePath = join(IMAGES_DIR, dirName, `${part.id}.webp`);
-          if (!existsSync(imagePath)) {
+          const localImage = resolveLocalImage(dirName, part.id);
+          if (!localImage) {
             stats.failed++;
             console.log(`  ⚠️  No image for ${part.id}`);
             return;
           }
 
           try {
-            const imageData = readFileSync(imagePath);
+            const imageData = readFileSync(localImage.path);
             const base64 = imageData.toString('base64');
-            const prompt =
-              category === 'BAM_LEG' && part.isShort
-                ? `${basePrompt}\nNote: This piece is a SHORT child minifigure leg piece (non-articulated short legs).`
-                : basePrompt;
+            let prompt = basePrompt;
+            if (category === 'BAM_LEG' && part.isShort) {
+              prompt = `${basePrompt}\nNote: This piece is a SHORT child minifigure leg piece (non-articulated short legs).`;
+            } else if (category === 'BAM_ACC') {
+              const hints = [
+                part.name ? `LEGO part name: ${part.name}` : null,
+                part.pabSubcategory ? `Pick a Brick subcategory: ${part.pabSubcategory}` : null,
+                part.pabColor ? `Official color: ${part.pabColor}` : null,
+              ]
+                .filter(Boolean)
+                .join(' | ');
+              if (hints) prompt = `${basePrompt}\nMetadata hint: ${hints}`;
+            }
 
-            const interaction = await ai.interactions.create({
+            const reqBody = {
               model: ENRICH_MODEL,
               input: [
                 { type: 'text', text: prompt },
                 {
                   type: 'image',
                   data: base64,
-                  mime_type: 'image/webp',
+                  mime_type: localImage.mimeType,
                   resolution: 'medium',
                 },
               ],
               store: false,
-            });
+            };
 
-            const description = (interaction.output_text || '').trim();
-            if (!description) {
-              throw new Error('Empty description returned by model');
+            if (category === 'BAM_ACC') {
+              reqBody.response_format = {
+                type: 'text',
+                mime_type: 'application/json',
+                schema: ACC_RESPONSE_SCHEMA,
+              };
             }
 
-            enrichedData[category][part.id] = {
-              ...part,
-              description,
-            };
+            const interaction = await ai.interactions.create(reqBody);
+            const rawText = (interaction.output_text || '').trim();
+            if (!rawText) {
+              throw new Error('Empty output returned by model');
+            }
+
+            if (category === 'BAM_ACC') {
+              const parsed = JSON.parse(rawText);
+              const description = String(parsed.description || '').trim();
+              const isUsableProp = Boolean(parsed.isUsableProp);
+              const bucket = ACCESSORY_BUCKETS.includes(parsed.bucket)
+                ? parsed.bucket
+                : 'everyday_props';
+
+              enrichedData[category][part.id] = {
+                ...part,
+                description: description || part.name,
+                isUsableProp,
+                bucket,
+              };
+              if (!isUsableProp) stats.rejected++;
+            } else {
+              enrichedData[category][part.id] = {
+                ...part,
+                description: rawText,
+              };
+            }
             stats.enriched++;
           } catch (error) {
             stats.failed++;
@@ -249,7 +339,7 @@ async function main() {
             // If rate limited, wait before next batch
             if (error.status === 429 || error.message?.includes('429') || error.message?.includes('quota')) {
               console.log('  ⏳ Rate limited, waiting 30s...');
-              await new Promise(r => setTimeout(r, 30000));
+              await new Promise((r) => setTimeout(r, 30000));
             }
           }
         });
@@ -263,15 +353,15 @@ async function main() {
         process.stdout.write(`  Progress: ${done}/${parts.length} (enriched: ${stats.enriched}, skipped: ${stats.skipped})\r`);
 
         // Small delay between batches to avoid rate limits
-        await new Promise(r => setTimeout(r, 500));
+        await new Promise((r) => setTimeout(r, 500));
       }
       console.log(`\n  ✅ Done`);
     }
   }
 
   // Build final enriched catalog for the web app.
-  // In --sync-only mode, keep only currently available parts that have real descriptions
-  // so generic part IDs don't add noise before enrichment is run.
+  // Excludes parts curated as `isUsableProp === false`, and in --sync-only mode
+  // keeps only active parts with real descriptions.
   const finalCatalog = {};
   const finalSummary = {};
 
@@ -281,6 +371,11 @@ async function main() {
 
     for (const part of parts) {
       const existing = enrichedData[category]?.[part.id];
+      if (existing?.isUsableProp === false) {
+        stats.rejected++;
+        continue;
+      }
+
       const described = hasRealDescription(existing);
       if (!described) {
         stats.pending++;
@@ -303,6 +398,14 @@ async function main() {
       };
       if (category === 'BAM_LEG') {
         entry.isShort = Boolean(part.isShort);
+      }
+      if (category === 'BAM_ACC') {
+        if (part.source === 'pab') {
+          entry.source = 'pab';
+        }
+        if (ACCESSORY_BUCKETS.includes(existing?.bucket)) {
+          entry.bucket = existing.bucket;
+        }
       }
       outputParts.push(entry);
     }
@@ -329,13 +432,16 @@ async function main() {
 
   console.log(`\n\n=== ENRICHMENT SUMMARY ===`);
   if (!syncOnly) {
+    console.log(`  Model: ${ENRICH_MODEL}`);
     console.log(`  Total inspected: ${stats.total}`);
     console.log(`  Newly enriched: ${stats.enriched}`);
-    console.log(`  Skipped (already described): ${stats.skipped}`);
+    console.log(`  Skipped (already processed): ${stats.skipped}`);
+    console.log(`  Filtered out (non-prop): ${stats.rejected}`);
     console.log(`  Failed: ${stats.failed}`);
   } else {
-    console.log(`  Mode: --sync-only (pruned discontinued parts, refreshed prices & isShort flags)`);
+    console.log(`  Mode: --sync-only (pruned discontinued & non-prop parts, refreshed metadata)`);
     console.log(`  Active enriched parts written: ${Object.values(finalSummary).reduce((a, b) => a + b, 0)}`);
+    console.log(`  Filtered out (non-prop): ${stats.rejected}`);
     console.log(`  New parts still pending AI enrichment: ${stats.pending}`);
   }
   console.log(`\n💾 Final catalog saved to ${join(DATA_DIR, 'catalog-final.json')}`);

@@ -9,12 +9,14 @@
  * Strategy (2-Step Semantic Router):
  *   Step 1 (`resolution: 'low'`, 280 image tokens, zero part descriptions):
  *     Routes headwear (`bald` | `hat` | `dark_hair` | `light_hair`) and checks
- *     binary signals (`is_child`, `has_accessory`, `has_second_accessory`, `has_weapon`).
+ *     binary signals (`is_child`, `has_food_nature`, `has_animal_pet`,
+ *     `has_weapon_combat`, `has_everyday_prop`, `has_second_accessory`).
  *   Step 2 (`resolution: 'medium'`, 560 image tokens, pruned compact catalog):
  *     Sends ONLY the relevant headwear bucket(s) (any with P >= 0.20, skipping
- *     headwear entirely if bald), skips short child legs for adults, skips all
- *     accessories when none are present, and uses compact telegraphic part `tags`
- *     to cut token usage ~75% vs. sending verbose full descriptions.
+ *     headwear entirely if bald), skips short child legs for adults, sends ONLY
+ *     the triggered semantic accessory bucket(s) (skipping all accessories when
+ *     none are present), and uses compact telegraphic part `tags` to cut token
+ *     usage ~75% vs. sending verbose full descriptions.
  */
 
 export const MATCHER_MODEL = 'gemini-decision-2';
@@ -29,10 +31,34 @@ export const GEMINI_DECISIONS_URL = `https://generativelanguage.googleapis.com/$
 export const MAX_CHOICE_OPTIONS = 250;
 export const TOP_ALTERNATIVES = 3;
 export const HEADWEAR_BUCKET_THRESHOLD = 0.2;
-export const WEAPON_THRESHOLD = 0.6;
+export const WEAPON_THRESHOLD = 0.5;
+export const ACCESSORY_BUCKET_THRESHOLDS = {
+  food_nature: 0.4,
+  animals_pets: 0.4,
+  weapons_combat: WEAPON_THRESHOLD,
+  everyday_props: 0.4,
+};
+export const ACCESSORY_BUCKETS = [
+  'food_nature',
+  'animals_pets',
+  'weapons_combat',
+  'everyday_props',
+];
 
-export const IMG_URL = (id) =>
+export const BAM_IMG_URL = (id) =>
   `https://www.lego.com/cdn/mff/optimised/thumbnails/${id}_0.webp`;
+
+export const PAB_IMG_URL = (id) =>
+  `https://www.lego.com/cdn/product-assets/element.img.photoreal.192x192/${id}.jpg`;
+
+export const IMG_URL = (idOrPart, source = 'bam') => {
+  if (idOrPart && typeof idOrPart === 'object') {
+    return idOrPart.source === 'pab'
+      ? PAB_IMG_URL(idOrPart.id)
+      : BAM_IMG_URL(idOrPart.id);
+  }
+  return source === 'pab' ? PAB_IMG_URL(idOrPart) : BAM_IMG_URL(idOrPart);
+};
 
 export const CATEGORY_ORDER = [
   { key: 'BAM_HEAD', label: 'Head', emoji: '😊' },
@@ -47,7 +73,13 @@ const NO_HEADWEAR_KEY = 'no_headwear';
 const NO_ACCESSORY_KEY = 'no_accessory';
 
 const WEAPON_PATTERN =
-  /\b(sword|gun|pistol|rifle|knife|dagger|spear|crossbow|axe|blaster|weapon|katana|saber|sabre|machete|bayonet|grenade|longbow|revolver|shotgun|musket|flintlock|lance|halberd|mace|trident|scimitar|cutlass|bazooka|harpoon|scabbard|war\s*hammer|warhammer)\b/i;
+  /\b(sword|gun|pistol|rifle|knife|knives|dagger|spear|crossbow|axe|blaster|weapon|katana|saber|sabre|machete|bayonet|grenade|longbow|revolver|shotgun|musket|flintlock|flintgun|lance|halberd|mace|trident|scimitar|cutlass|bazooka|harpoon|scabbard|war\s*hammer|warhammer|shield|wand|slingshot|whip|claw|claws|lightsaber|lightning\s*bolt|bow\b)\b/i;
+
+const ANIMAL_PATTERN =
+  /\b(cat|kitten|dog|puppy|bird|chick|dove|pigeon|duck|bunny|rabbit|squirrel|chicken|panda|raccoon|spider|hedgehog|rodent|owl|frog|toad|fish|shark|crab|lobster|snake|rat|mouse|bat|horse|pony|bear|fox|deer|goat|sheep|pig|cow|monkey|parrot|penguin|turtle|butterfly|scorpion|snail|bee|ladybug|animal|pet|critter|creature)\b/i;
+
+const FOOD_NATURE_PATTERN =
+  /\b(pumpkin|gourd|squash|apple|pear|banana|cherry|cherries|carrot|bread|baguette|croissant|pretzel|dumpling|pie|tart|cake|cupcake|cheese|egg|sausage|turkey|drumstick|popsicle|ice\s*lolly|ice\s*cream|mug|cup|goblet|chalice|bottle|teapot|tea\s*pot|coffee|tea|milk|potion|flower|rose|bouquet|plant|fruit|vegetable|food|drink)\b/i;
 
 const HAT_PATTERN =
   /\b(hat|helmet|cap|hood|crown|beret|beanie|turban|fez|toque|helm|mask|shroud|costume|tiara|visor|bandana|headpiece|wrap|cowboy|sombrero|fedora|bowler|top hat|hard hat|nurse|chef|pirate|wizard|witch|santa|jester|aviator|goggles|earmuff|headphones)\b/i;
@@ -142,17 +174,37 @@ export function partitionHeadwear(parts = []) {
   return buckets;
 }
 
+export function classifyAccessoryBucket(part) {
+  if (part?.bucket && ACCESSORY_BUCKETS.includes(part.bucket)) {
+    return part.bucket;
+  }
+  const text = `${part?.name ?? ''} ${part?.description ?? ''} ${part?.tags ?? ''}`;
+  if (WEAPON_PATTERN.test(text)) {
+    return 'weapons_combat';
+  }
+  if (ANIMAL_PATTERN.test(text) && !/\b(balloon\s+dog|teddy\s+bear|shield|sword|emblem|crest)\b/i.test(text)) {
+    return 'animals_pets';
+  }
+  if (FOOD_NATURE_PATTERN.test(text)) {
+    return 'food_nature';
+  }
+  return 'everyday_props';
+}
+
 /**
- * Partitions `BAM_ACC` into non-weapon regular accessories and weapon accessories.
+ * Partitions `BAM_ACC` into 4 semantic buckets (`food_nature`, `animals_pets`,
+ * `weapons_combat`, `everyday_props`) so each bucket stays compact and
+ * well-calibrated below the 255-option choice limit.
  */
 export function partitionAccessories(parts = []) {
-  const buckets = { regular: [], weapon: [] };
+  const buckets = {
+    food_nature: [],
+    animals_pets: [],
+    weapons_combat: [],
+    everyday_props: [],
+  };
   for (const part of parts) {
-    if (isWeaponAccessory(part)) {
-      buckets.weapon.push(part);
-    } else {
-      buckets.regular.push(part);
-    }
+    buckets[classifyAccessoryBucket(part)].push(part);
   }
   return buckets;
 }
@@ -241,13 +293,45 @@ const ROUTER_QUESTIONS = {
       false_description: 'An older child, teen, or adult using standard LEGO legs.',
     },
   },
-  has_accessory: {
+  has_food_nature: {
     type: 'noul',
     instructions:
-      'Is the subject visibly holding, wearing, or strongly associated with a recognizable prop or accessory (cup, bag, tool, instrument, book, weapon, shield, pet, flower, etc.)?',
+      'Is the subject holding, carrying, or clearly paired with food, a drink/cup/mug/bottle, a fruit or vegetable (e.g. pumpkin, apple, carrot, banana, pastry), or a flower/plant?',
     criteria: {
-      true_description: 'A clear prop or handheld accessory is present or iconic to the outfit.',
-      false_description: 'No clear prop or accessory is held or worn.',
+      true_description:
+        'Food, a drink/cup/mug/bottle, fruit or vegetable (like a pumpkin or apple), or flower/plant is clearly held, carried, or featured with the subject.',
+      false_description: 'No food, drink, fruit/vegetable, or flower prop is present.',
+    },
+  },
+  has_animal_pet: {
+    type: 'noul',
+    instructions:
+      'Is the subject holding, accompanied by, or strongly associated with an animal or pet (cat, dog, bird, bunny, owl, frog, duck, spider, fish, horse, etc.)?',
+    criteria: {
+      true_description:
+        'A real, cartoon, or toy animal/pet is held by or clearly accompanying the subject.',
+      false_description: 'No animal or pet is present with the subject.',
+    },
+  },
+  has_weapon_combat: {
+    type: 'noul',
+    instructions:
+      'Is the subject clearly holding, wearing, or posed with a weapon, shield, or combat/magic gear (sword, firearm, bow, spear, axe, knife, shield, magic wand/staff)?',
+    criteria: {
+      true_description:
+        'Clearly holding or wearing a real, prop, or costume weapon, shield, or combat/magic item.',
+      false_description:
+        'No physical weapon, shield, or combat gear is visible (empty hands, everyday tools, or non-combat props).',
+    },
+  },
+  has_everyday_prop: {
+    type: 'noul',
+    instructions:
+      'Is the subject visibly holding, carrying, wearing, or strongly associated with a recognizable everyday prop (bag, basket, backpack, book, musical instrument, laptop, camera, tool, broom, umbrella, lantern, sports gear, teddy bear, trophy, etc.)?',
+    criteria: {
+      true_description:
+        'A clear non-food, non-animal, non-weapon handheld or worn everyday prop is present.',
+      false_description: 'No everyday prop or handheld object is held or worn.',
     },
   },
   has_second_accessory: {
@@ -255,17 +339,9 @@ const ROUTER_QUESTIONS = {
     instructions:
       'Are there at least TWO distinct props or accessories clearly visible with or strongly associated with the subject?',
     criteria: {
-      true_description: 'Two or more distinct props/accessories are visible (e.g. sword and shield, bag and cup).',
+      true_description:
+        'Two or more distinct props/accessories are visible (e.g. sword and shield, bag and cup, pumpkin and basket).',
       false_description: 'Zero or only one accessory applies.',
-    },
-  },
-  has_weapon: {
-    type: 'noul',
-    instructions:
-      'Is the subject clearly holding, wearing, or posed with a weapon (firearm, sword, knife, spear, axe, bow, blaster, war hammer)?',
-    criteria: {
-      true_description: 'Clearly holding or wearing a real, prop, or costume weapon.',
-      false_description: 'No physical weapon is visible (empty hands, magic glow/orb, tools, or everyday props).',
     },
   },
 };
@@ -283,10 +359,14 @@ const MATCH_INSTRUCTIONS = {
     'Pick the best matching LEGO upper-body torso. Prioritize dominant color tone (avoid loud mismatches like bright pink for muted beige) and garment style (shirt, jacket, sweater, dress, suit, armor, overalls). Avoid unrelated themed logos/prints unless they match.',
   BAM_LEG:
     'Pick the best matching LEGO lower-body legs, pants, or skirt/dress. Prioritize dominant color tone, boots, and garment style. If legs are cropped out, pick neutral pants complementing the torso.',
-  accessory_regular:
-    'Pick the best matching non-weapon LEGO prop/accessory that the subject is holding, wearing, or clearly associated with. Choose no_accessory if none strongly matches.',
-  accessory_weapon:
-    'Pick the best matching LEGO weapon accessory matching the weapon the subject is holding or wearing. Choose no_accessory if none matches.',
+  accessory_food_nature:
+    'Pick the best matching LEGO food, drink, cup/bottle, fruit/vegetable (e.g. pumpkin, apple, carrot), or flower accessory held or carried by the subject. Choose no_accessory if none strongly matches.',
+  accessory_animals_pets:
+    'Pick the best matching LEGO animal or pet figure accompanying or held by the subject. Choose no_accessory if none strongly matches.',
+  accessory_weapons_combat:
+    'Pick the best matching LEGO weapon, shield, or combat/magic accessory held or worn by the subject. Choose no_accessory if none matches.',
+  accessory_everyday_props:
+    'Pick the best matching everyday LEGO prop/accessory (bag, book, instrument, tool, camera, laptop, sports gear, lantern, toy, etc.) held or worn by the subject. Choose no_accessory if none strongly matches.',
 };
 
 function rankProbabilities(probabilities, excludeKeys = new Set()) {
@@ -310,6 +390,7 @@ function makeNullOption(category, reason = 'Intentionally omitted') {
 
 function makePartOption(part, category, probability = 0) {
   const description = part.description || part.name;
+  const imageSource = part.source === 'pab' ? 'pab' : 'bam';
   return {
     partId: part.id,
     designId: part.designId,
@@ -317,7 +398,8 @@ function makePartOption(part, category, probability = 0) {
     description,
     reason: description,
     price: part.price ?? null,
-    imageUrl: IMG_URL(part.id),
+    imageUrl: IMG_URL(part),
+    imageSource,
     probability,
     category,
   };
@@ -400,17 +482,25 @@ export async function matchMinifigWithDecisions({
       ? r1.headwear_bucket.probabilities || {}
       : { hat: 0.33, dark_hair: 0.34, light_hair: 0.33, bald: 0 };
 
+  const accBucketProbs = {
+    food_nature: r1.has_food_nature?.type === 'noul' ? r1.has_food_nature.noul : 0,
+    animals_pets: r1.has_animal_pet?.type === 'noul' ? r1.has_animal_pet.noul : 0,
+    weapons_combat: r1.has_weapon_combat?.type === 'noul' ? r1.has_weapon_combat.noul : 0,
+    everyday_props: r1.has_everyday_prop?.type === 'noul' ? r1.has_everyday_prop.noul : 0,
+  };
+
   const signals = {
     headwearBucket: r1.headwear_bucket?.choice || 'dark_hair',
     headwearBucketProbabilities: bucketProbs,
     isBald: bucketProbs.bald ?? 0,
     isChild: r1.is_child?.type === 'noul' ? r1.is_child.noul : 0,
-    hasAccessory: r1.has_accessory?.type === 'noul' ? r1.has_accessory.noul : 0,
+    accessoryBucketProbabilities: accBucketProbs,
+    hasAccessory: Math.max(...Object.values(accBucketProbs)),
     hasSecondAccessory:
       r1.has_second_accessory?.type === 'noul'
         ? r1.has_second_accessory.noul
         : 0,
-    hasWeapon: r1.has_weapon?.type === 'noul' ? r1.has_weapon.noul : 0,
+    hasWeapon: accBucketProbs.weapons_combat,
   };
 
   // ── Step 2: Build pruned medium-resolution matching questions ──
@@ -494,38 +584,31 @@ export async function matchMinifigWithDecisions({
     }
   }
 
-  // Select only relevant accessory bucket(s) (skip entirely when no prop/weapon)
+  // Select only relevant accessory bucket(s) (skip entirely when no prop/animal/weapon/food)
   const accBuckets = partitionAccessories(accParts);
-  const includeWeaponAcc =
-    signals.hasWeapon >= WEAPON_THRESHOLD && accBuckets.weapon.length > 0;
-  const includeRegularAcc =
-    (signals.hasAccessory >= 0.4 || includeWeaponAcc) && accBuckets.regular.length > 0;
-
   const noAccCatchAll = {
     key: NO_ACCESSORY_KEY,
     description: 'None of these props strongly matches the subject.',
   };
 
-  const accQuestionMap = { regular: [], weapon: [] };
-  if (includeRegularAcc) {
-    accQuestionMap.regular = addChoiceQuestions(
-      round2Questions,
-      'accessory_regular',
-      accBuckets.regular,
-      'BAM_ACC',
-      MATCH_INSTRUCTIONS.accessory_regular,
-      noAccCatchAll,
-    );
-  }
-  if (includeWeaponAcc) {
-    accQuestionMap.weapon = addChoiceQuestions(
-      round2Questions,
-      'accessory_weapon',
-      accBuckets.weapon,
-      'BAM_ACC',
-      MATCH_INSTRUCTIONS.accessory_weapon,
-      noAccCatchAll,
-    );
+  const selectedAccBuckets = [];
+  const accQuestionMap = {};
+
+  for (const bucketName of ACCESSORY_BUCKETS) {
+    const prob = accBucketProbs[bucketName] ?? 0;
+    const threshold = ACCESSORY_BUCKET_THRESHOLDS[bucketName];
+    if (prob >= threshold && accBuckets[bucketName].length > 0) {
+      selectedAccBuckets.push({ name: bucketName, weight: Math.max(prob, 0.01) });
+      const qPrefix = `accessory_${bucketName}`;
+      accQuestionMap[bucketName] = addChoiceQuestions(
+        round2Questions,
+        qPrefix,
+        accBuckets[bucketName],
+        'BAM_ACC',
+        MATCH_INSTRUCTIONS[qPrefix],
+        noAccCatchAll,
+      );
+    }
   }
 
   onProgress(55, 'Matching best LEGO parts...');
@@ -548,6 +631,7 @@ export async function matchMinifigWithDecisions({
     omitHeadwear,
     selectedHeadwearBuckets,
     headwearQuestionMap,
+    selectedAccBuckets,
     accQuestionMap,
     effectiveLegs,
   });
@@ -586,6 +670,7 @@ function assembleResults({
   omitHeadwear,
   selectedHeadwearBuckets,
   headwearQuestionMap,
+  selectedAccBuckets,
   accQuestionMap,
   effectiveLegs,
 }) {
@@ -695,34 +780,32 @@ function assembleResults({
     results.push({ ...options[0], options, currentIndex: 0 });
   }
 
-  // 5 & 6. Accessories 1 & 2 (optional; weapon bucket only queried if hasWeapon >= WEAPON_THRESHOLD)
+  // 5 & 6. Accessories 1 & 2 (optional; routed across 4 semantic buckets via Step 1 nouls)
   {
     const acc1Cat = CATEGORY_ORDER[4];
     const acc2Cat = CATEGORY_ORDER[5];
     const excludeKeys = new Set([NO_ACCESSORY_KEY]);
-    const hasWeapon = signals.hasWeapon >= WEAPON_THRESHOLD;
 
-    const weaponScored = mergeBucketScores({
-      questionKeys: accQuestionMap.weapon,
-      answers: r2,
-      lookup: partLookups.BAM_ACC,
-      weight: hasWeapon ? Math.max(signals.hasWeapon, 0.5) : 0,
-      excludeKeys,
-    });
-    const regularScored = mergeBucketScores({
-      questionKeys: accQuestionMap.regular,
-      answers: r2,
-      lookup: partLookups.BAM_ACC,
-      weight: hasWeapon ? Math.max(1 - signals.hasWeapon, 0.35) : 1,
-      excludeKeys,
-    });
+    const combinedAcc = [];
+    const queriedAccKeys = [];
 
-    const combinedAcc = [...weaponScored, ...regularScored].sort(
-      (a, b) => b.prob - a.prob,
-    );
+    for (const { name, weight } of selectedAccBuckets || []) {
+      const qKeys = accQuestionMap[name] || [];
+      queriedAccKeys.push(...qKeys);
+      combinedAcc.push(
+        ...mergeBucketScores({
+          questionKeys: qKeys,
+          answers: r2,
+          lookup: partLookups.BAM_ACC,
+          weight,
+          excludeKeys,
+        }),
+      );
+    }
+
+    combinedAcc.sort((a, b) => b.prob - a.prob);
 
     // Check catch-all probability across queried accessory questions
-    const queriedAccKeys = [...accQuestionMap.weapon, ...accQuestionMap.regular];
     const minNoAccProb =
       queriedAccKeys.length > 0
         ? Math.min(
@@ -732,10 +815,7 @@ function assembleResults({
           )
         : 1;
 
-    const includeAcc1 =
-      combinedAcc.length > 0 &&
-      (signals.hasAccessory >= 0.4 || hasWeapon) &&
-      minNoAccProb < 0.7;
+    const includeAcc1 = combinedAcc.length > 0 && minNoAccProb < 0.7;
 
     let acc1Options;
     let primaryAcc1 = null;

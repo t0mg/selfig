@@ -108,17 +108,18 @@ async function loadPhotoImage(photoFile) {
   }
 }
 
-export function getCorsPartImageUrl(partId, proxyUrl = '') {
+export function getCorsPartImageUrl(partId, proxyUrl = '', imageSource = 'bam') {
   const cleanBase = (proxyUrl || '').trim().replace(/\/+$/, '');
+  const query = imageSource === 'pab' ? '?source=pab' : '';
   if (cleanBase) {
-    return `${cleanBase}/api/part-image/${encodeURIComponent(partId)}`;
+    return `${cleanBase}/api/part-image/${encodeURIComponent(partId)}${query}`;
   }
-  return `/api/part-image/${encodeURIComponent(partId)}`;
+  return `/api/part-image/${encodeURIComponent(partId)}${query}`;
 }
 
 async function loadPartImage(part, proxyUrl) {
   if (!part?.partId) return null;
-  const corsUrl = getCorsPartImageUrl(part.partId, proxyUrl);
+  const corsUrl = getCorsPartImageUrl(part.partId, proxyUrl, part.imageSource);
   try {
     return await loadImageElement(corsUrl, { crossOrigin: 'anonymous' });
   } catch {
@@ -189,7 +190,8 @@ function drawMinifigStage(ctx, loadedParts, x, y, w, h) {
   // Compute body stack dimensions
   const stackItems = [];
   for (const spec of BODY_SPECS) {
-    const img = loadedParts.get(spec.key);
+    const entry = loadedParts.get(spec.key);
+    const img = entry?.img || entry;
     if (!img) continue;
     const iw = img.naturalWidth || img.width;
     const ih = img.naturalHeight || img.height;
@@ -259,23 +261,60 @@ function drawMinifigStage(ctx, loadedParts, x, y, w, h) {
   ];
 
   for (const { key, side } of accEntries) {
-    const img = loadedParts.get(key);
+    const entry = loadedParts.get(key);
+    const img = entry?.img || entry;
+    const isPab = Boolean(entry?.isPab);
     if (!img) continue;
     const iw = img.naturalWidth || img.width;
     const ih = img.naturalHeight || img.height;
     if (!iw || !ih) continue;
 
-    const fit = Math.min(ACC_MAX_WIDTH / iw, ACC_MAX_HEIGHT / ih);
-    const dw = iw * fit;
-    const dh = ih * fit;
+    if (isPab) {
+      // Crisp circular badge clip for white-background Pick a Brick accessories
+      const diameter = Math.min(ACC_MAX_WIDTH, 114);
+      const radius = diameter / 2;
+      const targetX =
+        side < 0
+          ? Math.max(x + 12, centerX - torsoHalfW - diameter - 6)
+          : Math.min(x + w - diameter - 12, centerX + torsoHalfW + 6);
+      const targetY = accAnchorBottom - diameter;
+      const cx = targetX + radius;
+      const cy = targetY + radius;
 
-    const targetX =
-      side < 0
-        ? Math.max(x + 12, centerX - torsoHalfW - dw - 6)
-        : Math.min(x + w - dw - 12, centerX + torsoHalfW + 6);
-    const targetY = accAnchorBottom - dh;
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+      ctx.fillStyle = '#ffffff';
+      ctx.fill();
+      ctx.clip();
 
-    ctx.drawImage(img, targetX, targetY, dw, dh);
+      const inner = diameter - 16;
+      const fit = Math.min(inner / iw, inner / ih);
+      const dw = iw * fit;
+      const dh = ih * fit;
+      ctx.drawImage(img, cx - dw / 2, cy - dh / 2, dw, dh);
+      ctx.restore();
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(255, 215, 0, 0.35)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.restore();
+    } else {
+      const fit = Math.min(ACC_MAX_WIDTH / iw, ACC_MAX_HEIGHT / ih);
+      const dw = iw * fit;
+      const dh = ih * fit;
+
+      const targetX =
+        side < 0
+          ? Math.max(x + 12, centerX - torsoHalfW - dw - 6)
+          : Math.min(x + w - dw - 12, centerX + torsoHalfW + 6);
+      const targetY = accAnchorBottom - dh;
+
+      ctx.drawImage(img, targetX, targetY, dw, dh);
+    }
   }
 }
 
@@ -367,7 +406,10 @@ export async function renderShareCard({
   const loadedParts = new Map();
   activeParts.forEach((part, idx) => {
     if (partImages[idx]) {
-      loadedParts.set(part.category.key, partImages[idx]);
+      loadedParts.set(part.category.key, {
+        img: partImages[idx],
+        isPab: part.imageSource === 'pab',
+      });
     }
   });
 

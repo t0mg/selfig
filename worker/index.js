@@ -15,8 +15,9 @@
  */
 
 import {
-  IMG_URL,
+  BAM_IMG_URL,
   MATCHER_MODEL,
+  PAB_IMG_URL,
   createDecisionsClient,
   matchMinifigWithDecisions,
 } from '../src/decision-engine.js';
@@ -359,22 +360,45 @@ export async function checkAndIncrementDailyQuota(env, now = new Date()) {
 const PART_IMAGE_PATH_RE = /^\/api\/part-image\/(\d{3,10})$/;
 const PART_IMAGE_CACHE_SECONDS = 60 * 60 * 24 * 30; // 30 days
 
-async function proxyLegoPartImage(partId, fetchFn = fetch) {
-  let upstream;
-  try {
-    upstream = await fetchFn(IMG_URL(partId), {
-      headers: {
-        'User-Agent':
-          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
-        Accept: 'image/webp,image/*,*/*;q=0.8',
-      },
-      signal: AbortSignal.timeout(10_000),
-      cf: {
-        cacheTtl: PART_IMAGE_CACHE_SECONDS,
-        cacheEverything: true,
-      },
-    });
-  } catch {
+async function fetchLegoUpstreamImage(imageUrl, fetchFn) {
+  return fetchFn(imageUrl, {
+    headers: {
+      'User-Agent':
+        'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+      Accept: 'image/webp,image/jpeg,image/*,*/*;q=0.8',
+    },
+    signal: AbortSignal.timeout(10_000),
+    cf: {
+      cacheTtl: PART_IMAGE_CACHE_SECONDS,
+      cacheEverything: true,
+    },
+  });
+}
+
+async function proxyLegoPartImage(partId, source = 'bam', fetchFn = fetch) {
+  const urls =
+    source === 'pab'
+      ? [PAB_IMG_URL(partId)]
+      : [BAM_IMG_URL(partId), PAB_IMG_URL(partId)];
+
+  let upstream = null;
+  for (const imageUrl of urls) {
+    try {
+      const res = await fetchLegoUpstreamImage(imageUrl, fetchFn);
+      if (res.ok) {
+        upstream = res;
+        break;
+      }
+      upstream = res;
+      if (res.status !== 403 && res.status !== 404) {
+        break;
+      }
+    } catch {
+      upstream = null;
+    }
+  }
+
+  if (!upstream) {
     return new Response('Upstream image fetch failed', {
       status: 502,
       headers: { 'Access-Control-Allow-Origin': '*' },
@@ -460,7 +484,8 @@ export function createWorkerHandler({
       // Edge-cached CORS proxy for LEGO part thumbnails (enables canvas export for share cards)
       const partImageMatch = url.pathname.match(PART_IMAGE_PATH_RE);
       if ((request.method === 'GET' || request.method === 'HEAD') && partImageMatch) {
-        return proxyLegoPartImage(partImageMatch[1], fetchFn);
+        const source = url.searchParams.get('source') === 'pab' ? 'pab' : 'bam';
+        return proxyLegoPartImage(partImageMatch[1], source, fetchFn);
       }
 
       if (url.pathname !== '/api/match') {

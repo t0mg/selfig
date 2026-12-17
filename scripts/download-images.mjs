@@ -17,9 +17,13 @@ const DATA_DIR = join(ROOT_DIR, 'data');
 const PUBLIC_CATALOG_PATH = join(ROOT_DIR, 'public', 'data', 'catalog-final.json');
 const IMAGES_DIR = join(DATA_DIR, 'images');
 
-// LEGO CDN URLs
-const THUMBNAIL_URL = (id) => `https://www.lego.com/cdn/mff/optimised/thumbnails/${id}_0.webp`;
-const DISPLAY_URL = (id) => `https://www.lego.com/cdn/mff/optimised/display/${id}_0.webp`;
+// LEGO CDN URLs (downloaded locally into gitignored `data/images/` solely for offline AI enrichment)
+const BAM_THUMBNAIL_URL = (id) => `https://www.lego.com/cdn/mff/optimised/thumbnails/${id}_0.webp`;
+const BAM_DISPLAY_URL = (id) => `https://www.lego.com/cdn/mff/optimised/display/${id}_0.webp`;
+const PAB_PHOTOREAL_URL = (id) =>
+  `https://www.lego.com/cdn/product-assets/element.img.photoreal.192x192/${id}.jpg`;
+const PAB_LOD5_URL = (id) =>
+  `https://www.lego.com/cdn/product-assets/element.img.lod5photo.192x192/${id}.jpg`;
 
 const HEADERS = {
   'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
@@ -46,7 +50,13 @@ function loadAlreadyDescribedIds() {
     for (const entries of Object.values(byCategory)) {
       const list = Array.isArray(entries) ? entries : Object.values(entries || {});
       for (const part of list) {
-        if (part?.id && part.description && part.description.trim() !== part.name) {
+        if (!part?.id) continue;
+        const alreadyRejected = part.isUsableProp === false;
+        const alreadyDescribed =
+          typeof part.description === 'string' &&
+          part.description.trim().length > 0 &&
+          part.description.trim() !== part.name;
+        if (alreadyRejected || alreadyDescribed) {
           described.add(String(part.id));
         }
       }
@@ -116,7 +126,9 @@ async function main() {
       const batch = targets.slice(i, i + BATCH_SIZE);
       const promises = batch.map(async (part) => {
         stats.total++;
-        const outputPath = join(categoryDir, `${part.id}.webp`);
+        const isPab = part.source === 'pab';
+        const ext = isPab ? 'jpg' : 'webp';
+        const outputPath = join(categoryDir, `${part.id}.${ext}`);
 
         // Skip if already downloaded
         if (existsSync(outputPath)) {
@@ -124,10 +136,18 @@ async function main() {
           return;
         }
 
-        // Try display URL first (higher quality), fallback to thumbnail
-        let result = await downloadImage(DISPLAY_URL(part.id), outputPath);
-        if (!result.success) {
-          result = await downloadImage(THUMBNAIL_URL(part.id), outputPath);
+        let result;
+        if (isPab) {
+          result = await downloadImage(PAB_PHOTOREAL_URL(part.id), outputPath);
+          if (!result.success) {
+            result = await downloadImage(PAB_LOD5_URL(part.id), outputPath);
+          }
+        } else {
+          // Try display URL first (higher quality), fallback to thumbnail
+          result = await downloadImage(BAM_DISPLAY_URL(part.id), outputPath);
+          if (!result.success) {
+            result = await downloadImage(BAM_THUMBNAIL_URL(part.id), outputPath);
+          }
         }
 
         if (result.success) {

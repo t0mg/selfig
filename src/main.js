@@ -585,6 +585,7 @@ function displayResults(result, animate = true) {
   if (acc1?.imageUrl) {
     img1.src = acc1.imageUrl;
     img1.alt = acc1.partName;
+    img1.classList.toggle('is-pab', acc1.imageSource === 'pab');
   } else {
     img1.style.display = 'none';
   }
@@ -622,6 +623,7 @@ function displayResults(result, animate = true) {
   if (acc2?.imageUrl) {
     img2.src = acc2.imageUrl;
     img2.alt = acc2.partName;
+    img2.classList.toggle('is-pab', acc2.imageSource === 'pab');
   } else {
     img2.style.display = 'none';
   }
@@ -658,7 +660,7 @@ function displayResults(result, animate = true) {
       ${cycleBtnHtml}
       <div class="part-card-label">${part.category.emoji} ${part.category.label}</div>
       <img
-        class="part-card-image"
+        class="part-card-image${part.imageSource === 'pab' ? ' is-pab' : ''}"
         src="${part.imageUrl}"
         alt="${part.partName}"
         loading="eager"
@@ -693,9 +695,11 @@ function displayResults(result, animate = true) {
         if (part.imageUrl) {
           imgEl.src = part.imageUrl;
           imgEl.alt = part.partName;
+          imgEl.classList.toggle('is-pab', part.imageSource === 'pab');
           imgEl.style.opacity = '1';
         } else {
           imgEl.removeAttribute('src');
+          imgEl.classList.remove('is-pab');
           imgEl.style.opacity = '0';
         }
         card.querySelector('.part-card-name').textContent = cleanPartName(part.partName);
@@ -726,9 +730,11 @@ function displayResults(result, animate = true) {
           if (part.imageUrl) {
             assemblyImg.src = part.imageUrl;
             assemblyImg.alt = part.partName;
+            assemblyImg.classList.toggle('is-pab', part.imageSource === 'pab');
             assemblyImg.style.display = 'block';
           } else {
             assemblyImg.removeAttribute('src');
+            assemblyImg.classList.remove('is-pab');
             assemblyImg.style.display = 'none';
           }
         }

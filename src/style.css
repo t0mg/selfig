@@ -960,6 +960,17 @@ body.modal-open {
   transition: transform var(--transition);
 }
 
+.minifig-accessory img.is-pab {
+  width: 52px;
+  height: 52px;
+  object-fit: contain;
+  border-radius: 50%;
+  background: #ffffff;
+  padding: 5px;
+  border: 1.5px solid var(--border-subtle);
+  box-shadow: var(--shadow-sm);
+}
+
 .minifig-accessory img:hover {
   transform: scale(1.2);
 }
@@ -1032,6 +1043,14 @@ body.modal-open {
   margin: 0 auto 0.75rem;
   display: block;
   border-radius: var(--radius-sm);
+}
+
+.part-card-image.is-pab {
+  border-radius: 50%;
+  background: #ffffff;
+  padding: 10px;
+  border: 1.5px solid var(--border-subtle);
+  box-shadow: var(--shadow-sm);
 }
 
 .part-card-name {

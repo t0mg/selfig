@@ -434,7 +434,7 @@ If you choose to omit an optional part (headwear or accessories), return an empt
             description: part.description || part.name,
             reason: pick.reason || 'Best match',
             price: part.price ?? null,
-            imageUrl: IMG_URL(part.id),
+            imageUrl: IMG_URL(part),
             category,
           });
         } else {
@@ -457,7 +457,7 @@ If you choose to omit an optional part (headwear or accessories), return an empt
                 description: fb.description || fb.name,
                 reason: 'Fallback (invalid ID or parse failure)',
                 price: fb.price ?? null,
-                imageUrl: IMG_URL(fb.id),
+                imageUrl: IMG_URL(fb),
                 category,
               },
             ]
