@@ -558,6 +558,12 @@ a:hover {
   background: var(--accent-glow);
 }
 
+.upload-area:focus-visible {
+  outline: none;
+  border-color: var(--border-focus);
+  box-shadow: 0 0 0 3px var(--accent-glow);
+}
+
 .upload-content {
   text-align: center;
   padding: 2rem;

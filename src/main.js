@@ -49,6 +49,7 @@ let matcher = null;
 let currentPhoto = null;
 let currentPhotoSource = 'upload';
 let currentDescription = null;
+let currentPreviewUrl = null;
 const camera = new Camera();
 
 // Register Service Worker for Image Caching
@@ -285,11 +286,87 @@ function initApiKey() {
 }
 
 // ── Photo Upload ──
+function isUploadActive() {
+  return (
+    !mainContent.classList.contains('hidden') &&
+    !uploadSection.classList.contains('hidden') &&
+    cameraModal.classList.contains('hidden')
+  );
+}
+
+function isEditableTarget(target) {
+  if (!(target instanceof Element)) return false;
+  if (target.isContentEditable) return true;
+  const tag = target.tagName;
+  if (tag === 'TEXTAREA') return true;
+  if (tag === 'INPUT') {
+    const type = (target.getAttribute('type') || 'text').toLowerCase();
+    return !['button', 'submit', 'reset', 'checkbox', 'radio', 'file', 'image'].includes(type);
+  }
+  return false;
+}
+
+const PREFERRED_CLIPBOARD_IMAGE_TYPES = new Set([
+  'image/png',
+  'image/jpeg',
+  'image/webp',
+  'image/gif',
+  'image/avif',
+  'image/bmp',
+]);
+
+function extractImageFromClipboard(clipboardData) {
+  if (!clipboardData) return null;
+
+  const candidates = [];
+
+  if (clipboardData.items) {
+    for (const item of clipboardData.items) {
+      if (item.kind !== 'file') continue;
+      const file = item.getAsFile();
+      if (!file || file.size === 0) continue;
+      const mimeType = (file.type || item.type || '').toLowerCase();
+      if (!mimeType.startsWith('image/')) continue;
+      candidates.push(
+        file.type
+          ? file
+          : new File([file], file.name || 'pasted-image', { type: mimeType }),
+      );
+    }
+  }
+
+  if (candidates.length === 0 && clipboardData.files) {
+    for (const file of clipboardData.files) {
+      if (file && file.size > 0 && file.type.toLowerCase().startsWith('image/')) {
+        candidates.push(file);
+      }
+    }
+  }
+
+  if (candidates.length === 0) return null;
+
+  return (
+    candidates.find((file) =>
+      PREFERRED_CLIPBOARD_IMAGE_TYPES.has(file.type.toLowerCase()),
+    ) || candidates[0]
+  );
+}
+
 function initUpload() {
   // Click to browse
   uploadArea.addEventListener('click', (e) => {
-    if (e.target.closest('#match-btn') || e.target.closest('#camera-btn')) return;
+    if (e.target === fileInput || e.target.closest('#match-btn') || e.target.closest('#camera-btn')) {
+      return;
+    }
     fileInput.click();
+  });
+
+  // Keyboard activation when upload box is focused
+  uploadArea.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      fileInput.click();
+    }
   });
 
   // File input change
@@ -312,11 +389,32 @@ function initUpload() {
     uploadArea.classList.remove('drag-over');
     const file = e.dataTransfer.files[0];
     if (file?.type.startsWith('image/')) {
+      fileInput.value = '';
       handlePhoto(file, 'upload');
     } else {
       showToast('Please drop an image file');
     }
   });
+
+  // Paste from clipboard (works when focused on upload box or anywhere on Step 1)
+  const handledPasteEvents = new WeakSet();
+  const handlePaste = (e) => {
+    if (handledPasteEvents.has(e)) return;
+    if (!isUploadActive()) return;
+    if (isEditableTarget(e.target) || isEditableTarget(document.activeElement)) return;
+    handledPasteEvents.add(e);
+
+    const file = extractImageFromClipboard(e.clipboardData);
+    if (file) {
+      e.preventDefault();
+      fileInput.value = '';
+      handlePhoto(file, 'upload');
+    } else {
+      showToast('No image found in clipboard');
+    }
+  };
+  uploadArea.addEventListener('paste', handlePaste);
+  document.addEventListener('paste', handlePaste);
 
   // Match button
   matchBtn.addEventListener('click', startMatching);
@@ -326,14 +424,19 @@ function handlePhoto(file, source = 'upload') {
   currentPhoto = file;
   currentPhotoSource = source;
 
-  const url = URL.createObjectURL(file);
-  uploadPreview.src = url;
+  if (currentPreviewUrl) {
+    URL.revokeObjectURL(currentPreviewUrl);
+  }
+  currentPreviewUrl = URL.createObjectURL(file);
+  uploadPreview.src = currentPreviewUrl;
   uploadPreview.classList.remove('hidden');
   uploadPlaceholder.classList.add('hidden');
   matchBtn.classList.remove('hidden');
   matchBtn.disabled = false;
 
-  // Animate the preview in
+  // Animate the preview in (reset first so replacing a photo replays the animation)
+  uploadPreview.style.animation = 'none';
+  void uploadPreview.offsetWidth;
   uploadPreview.style.animation = 'fadeSlideUp 0.3s ease-out';
 }
 
@@ -651,6 +754,11 @@ function initRetry() {
     currentPhoto = null;
     currentPhotoSource = 'upload';
     currentDescription = null;
+    if (currentPreviewUrl) {
+      URL.revokeObjectURL(currentPreviewUrl);
+      currentPreviewUrl = null;
+    }
+    uploadPreview.removeAttribute('src');
     uploadPreview.classList.add('hidden');
     uploadPlaceholder.classList.remove('hidden');
     matchBtn.classList.add('hidden');
