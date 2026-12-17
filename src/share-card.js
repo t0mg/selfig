@@ -439,32 +439,27 @@ export async function renderShareCard({
     ctx,
     activeParts,
     SHARE_CARD_WIDTH / 2,
-    1204,
+    1196,
     SHARE_CARD_WIDTH - padX * 2,
     fontStack,
   );
 
-  // 5. Website Footer CTA (no copyright disclaimer)
+  // 5. Website Footer URL
   const displayUrl = siteUrl.replace(/^https?:\/\//i, '').replace(/\/+$/, '');
-  const footerY = 1280;
+  const footerY = 1276;
+  const maxUrlW = SHARE_CARD_WIDTH - padX * 2;
 
-  ctx.font = `600 24px ${fontStack}`;
-  const prefix = 'Make yours at  ';
-  const prefixW = ctx.measureText(prefix).width;
-  ctx.font = `800 26px ${fontStack}`;
-  const urlW = ctx.measureText(displayUrl).width;
-  const totalFooterW = prefixW + urlW;
-  const footerStartX = (SHARE_CARD_WIDTH - totalFooterW) / 2;
+  let urlFontSize = 44;
+  ctx.font = `800 ${urlFontSize}px ${fontStack}`;
+  while (urlFontSize > 24 && ctx.measureText(displayUrl).width > maxUrlW) {
+    urlFontSize -= 1;
+    ctx.font = `800 ${urlFontSize}px ${fontStack}`;
+  }
 
-  ctx.textAlign = 'left';
+  ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.font = `600 24px ${fontStack}`;
-  ctx.fillStyle = '#94a3b8';
-  ctx.fillText(prefix, footerStartX, footerY);
-
-  ctx.font = `800 26px ${fontStack}`;
   ctx.fillStyle = '#ffd700';
-  ctx.fillText(displayUrl, footerStartX + prefixW, footerY);
+  ctx.fillText(displayUrl, SHARE_CARD_WIDTH / 2, footerY);
 
   const blob = await new Promise((resolve, reject) => {
     canvas.toBlob((b) => {
