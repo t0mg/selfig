@@ -658,7 +658,7 @@ function displayResults(result, animate = true) {
 
     card.innerHTML = `
       ${cycleBtnHtml}
-      <div class="part-card-label">${part.category.emoji} ${part.category.label}</div>
+      <div class="part-card-label">${part.category.label}</div>
       <img
         class="part-card-image${part.imageSource === 'pab' ? ' is-pab' : ''}"
         src="${part.imageUrl}"

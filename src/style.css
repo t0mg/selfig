@@ -36,6 +36,7 @@
   --text-muted: #a1a1aa;
 
   --accent: var(--lego-yellow);
+  --part-accent: #3f3f46;
   --accent-glow: rgba(255, 215, 0, 0.3);
   --accent-dim: rgba(255, 215, 0, 0.8);
 
@@ -76,6 +77,7 @@
     --text-secondary: #8888a0;
     --text-muted: #55556a;
 
+    --part-accent: var(--accent);
     --accent-glow: rgba(255, 215, 0, 0.15);
     --accent-dim: rgba(255, 215, 0, 0.6);
 
@@ -1032,7 +1034,7 @@ body.modal-open {
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.1em;
-  color: var(--accent);
+  color: var(--part-accent);
   margin-bottom: 0.75rem;
 }
 
@@ -1065,20 +1067,25 @@ body.modal-open {
   font-family: 'SF Mono', 'Fira Code', monospace;
   font-size: 0.75rem;
   font-weight: 600;
-  color: var(--accent);
+  color: var(--part-accent);
   background: rgba(var(--overlay-rgb), 0.06);
   border: 1px solid var(--border-subtle);
   padding: 0.15rem 0.55rem;
   border-radius: 999px;
   text-decoration: none;
   margin-bottom: 0.5rem;
-  transition: all var(--transition);
+  transition: background-color var(--transition), border-color var(--transition), color var(--transition);
 }
 
 .part-card-code:hover {
   background: var(--accent);
   color: #111;
   border-color: var(--accent);
+}
+
+.part-card-code:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
 }
 
 .part-card-desc {
